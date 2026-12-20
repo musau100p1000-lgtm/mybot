@@ -1,0 +1,15 @@
+{
+  "cash": 100,
+  "position": null,
+  "trades": [],
+  "day": {
+    "date": "2026-12-20",
+    "start_equity": 100,
+    "notified": false
+  },
+  "last_signal_time": 1797759000,
+  "last_learning_ms": 1797759997683,
+  "last_heartbeat_ms": 1797759997683,
+  "params": {},
+  "created": "2026-12-20T09:46:37.683Z"
+}
