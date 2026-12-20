@@ -1,0 +1,13 @@
+{
+  "name": "paper-trader",
+  "version": "1.0.0",
+  "description": "Виртуальный торговый бот (paper trading)",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js",
+    "test": "node selftest.js",
+    "once": "node bot.js --once",
+    "status": "node bot.js --status"
+  },
+  "engines": { "node": ">=18" }
+}
