@@ -23,6 +23,14 @@ jobs:
         with:
           node-version: 22
 
+      - name: Telegram test (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          node -e "if(!process.env.TELEGRAM_BOT_TOKEN||!process.env.TELEGRAM_CHAT_ID){console.log('SECRETS ARE EMPTY - add them in Settings');process.exit(0)}require('./telegram').send('✅ Тест связи: бот подключён к Telegram')"
+
       - name: Run bot once
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -33,12 +41,13 @@ jobs:
         run: |
           mkdir -p data
           date -u +%F > data/keepalive.txt
-          git config user.name "paper-trader"
           git config user.email "paper-trader@users.noreply.github.com"
+          git config user.name "paper-trader"
           git add data
           if git diff --cached --quiet; then
             echo "No changes"
           else
             git commit -m "update bot memory"
+            git pull --rebase
             git push
           fi
