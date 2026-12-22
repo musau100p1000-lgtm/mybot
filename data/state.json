@@ -1,15 +1,119 @@
 {
+  "version": 2,
+  "created": "2026-12-22T08:39:24.430Z",
   "cash": 100,
-  "position": null,
+  "positions": {},
   "trades": [],
   "day": {
     "date": "2026-12-22",
     "start_equity": 100,
+    "orders": 0,
     "notified": false
   },
-  "last_signal_time": 1797913800,
-  "last_learning_ms": 1797759997683,
-  "last_heartbeat_ms": 1797874954099,
-  "params": {},
-  "created": "2026-12-20T09:46:37.683Z"
+  "last_candle": {
+    "XBTUSD": 1797922800,
+    "SOLUSD": 1797922800,
+    "XRPUSD": 1797922800,
+    "ETHUSD": 1797922800,
+    "ADAUSD": 1797922800
+  },
+  "eval": {
+    "time": "2026-12-22T08:39:24.430Z",
+    "table": {
+      "rsi_dip": {
+        "label": "Откат по RSI",
+        "n": 10,
+        "mean": -0.8789543852842986,
+        "pf": 0.282529025590748,
+        "t": -1.916292876776838,
+        "winRate": 30,
+        "valN": 3,
+        "valMean": -1.9003124804265765,
+        "approved": false,
+        "score": -1.916292876776838
+      },
+      "ema_trend": {
+        "label": "Следование тренду (EMA)",
+        "n": 8,
+        "mean": -0.9003562900535153,
+        "pf": 0.46528549245242934,
+        "t": -0.8681539857880405,
+        "winRate": 25,
+        "valN": 3,
+        "valMean": 0.961004939686283,
+        "approved": false,
+        "score": -0.8681539857880405
+      },
+      "breakout": {
+        "label": "Пробой максимума",
+        "n": 44,
+        "mean": -0.3472830427729583,
+        "pf": 0.7133333506400859,
+        "t": -0.9390922390279614,
+        "winRate": 36.36363636363637,
+        "valN": 15,
+        "valMean": 0.2173569379395027,
+        "approved": false,
+        "score": -0.9390922390279614
+      },
+      "bollinger_revert": {
+        "label": "Возврат к средней (Боллинджер)",
+        "n": 90,
+        "mean": -1.5038264370103418,
+        "pf": 0.3014220585553991,
+        "t": -4.910584782150902,
+        "winRate": 35.55555555555556,
+        "valN": 30,
+        "valMean": -0.3124014405191429,
+        "approved": false,
+        "score": -4.910584782150902
+      },
+      "momentum_pullback": {
+        "label": "Откат в растущем тренде",
+        "n": 14,
+        "mean": -2.1049573065809395,
+        "pf": 0.07643038772313782,
+        "t": -5.920630130834979,
+        "winRate": 7.142857142857142,
+        "valN": 5,
+        "valMean": -2.505047693346339,
+        "approved": false,
+        "score": -5.920630130834979
+      }
+    }
+  },
+  "suspended": {},
+  "live_reset": {},
+  "blocks": {},
+  "news_seen": [],
+  "news_score": {
+    "XBTUSD": 3,
+    "ETHUSD": 0,
+    "SOLUSD": 0,
+    "XRPUSD": 0,
+    "ADAUSD": 0
+  },
+  "fng": 12,
+  "peak_equity": 100,
+  "paused_until": null,
+  "bench": {
+    "XBTUSD": 45451,
+    "SOLUSD": 57.29,
+    "XRPUSD": 0.7462,
+    "ETHUSD": 1463.78,
+    "ADAUSD": 0.124382
+  },
+  "stats": {
+    "news_rejects": 0,
+    "risk_rejects": 0
+  },
+  "last_learning_ms": 1797928764430,
+  "last_heartbeat_ms": 1797928764430,
+  "last_prices": {
+    "XBTUSD": 45451,
+    "SOLUSD": 57.29,
+    "XRPUSD": 0.7462,
+    "ETHUSD": 1463.78,
+    "ADAUSD": 0.124382
+  }
 }
