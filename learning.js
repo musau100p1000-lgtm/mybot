@@ -1,61 +1,55 @@
 'use strict';
-// «Самообучение»: раз в неделю бот разбирает свои сделки и пишет отчёт.
-// Он может предложить (или, если включено auto_apply, сам применить) небольшую
-// поправку порога RSI — но только в безопасных границах из config.json.
+// ОБУЧЕНИЕ. Бот учится двумя способами:
+//  1) Каждый час заново проверяет все стратегии на свежей истории и допускает только прошедшие проверку.
+//  2) Следит за реальными (виртуальными) результатами каждой стратегии и отключает ту, что стабильно
+//     проигрывает. Раз в неделю присылает отчёт с цифрами.
 
-function summarize(list) {
-  const n = list.length;
-  const wins = list.filter((t) => t.profit_usd > 0).length;
-  const total = list.reduce((s, t) => s + t.profit_usd, 0);
-  const avgPct = n ? list.reduce((s, t) => s + t.profit_pct, 0) / n : 0;
-  return { n, wins, winRate: n ? (wins / n) * 100 : 0, total, avgPct };
+const { STRATEGIES } = require('./strategies');
+const { stats } = require('./backtest');
+
+const f = (x, d = 2) => Number(x).toFixed(d);
+const sign = (x) => (x >= 0 ? '+' : '') + f(x);
+
+function bucket(trades, keyFn) {
+  const groups = {};
+  for (const t of trades) {
+    const k = keyFn(t);
+    if (k == null) continue;
+    (groups[k] = groups[k] || []).push(t);
+  }
+  return Object.entries(groups).map(([k, list]) => ({ k, ...stats(list) }));
 }
 
-function analyze(trades, cfg, currentOversold) {
-  const L = cfg.learning;
-  if (trades.length < L.min_trades) {
-    return {
-      ready: false,
-      suggestion: null,
-      text: `🧠 Недельный разбор: пока мало сделок (${trades.length} из ${L.min_trades}). Продолжаю копить данные, параметры не трогаю.`,
-    };
+function buildReport(state, cfg, eq, benchPct) {
+  const names = cfg.strategies_enabled || Object.keys(STRATEGIES);
+  const start = cfg.trading.start_capital;
+  const lines = ['🧠 НЕДЕЛЬНЫЙ РАЗБОР'];
+  lines.push(`Счёт: ${f(eq)} (${sign(((eq - start) / start) * 100)}%). Просто держать корзину монет: ${sign(benchPct)}%.`);
+  const table = state.eval ? state.eval.table : {};
+  lines.push('', 'Стратегии (история ~30 дней → живые виртуальные сделки):');
+  for (const name of names) {
+    const e = table[name];
+    const live = stats(state.trades.filter((t) => t.strategy === name));
+    const susp = state.suspended && state.suspended[name] > Date.now() ? ', ОТКЛЮЧЕНА за убытки' : '';
+    if (!e) { lines.push(`• ${STRATEGIES[name].label}: нет данных`); continue; }
+    lines.push(`• ${e.label}: ${e.approved ? 'ДОПУЩЕНА' : 'не допущена'}${susp}. История: сделок ${e.n}, среднее ${sign(e.mean)}%, PF ${f(e.pf)}, t=${f(e.t, 1)}. Живых: ${live.n}${live.n ? `, среднее ${sign(live.mean)}%` : ''}`);
   }
+  const approved = names.filter((n) => table[n] && table[n].approved);
+  if (!approved.length) lines.push('', 'Ни одна стратегия не прошла проверку, поэтому бот сидит в деньгах. Это нормально: нет преимущества, нет сделок.');
 
-  const all = summarize(trades);
-  const cut = currentOversold - 5;
-  const deep = summarize(trades.filter((t) => t.entry_rsi < cut));
-  const shallow = summarize(trades.filter((t) => t.entry_rsi >= cut));
-  const byReason = {};
-  for (const t of trades) byReason[t.reason] = (byReason[t.reason] || 0) + 1;
+  const fngB = bucket(state.trades, (t) => (t.fng == null ? null : t.fng < 30 ? 'страх' : t.fng >= 60 ? 'жадность' : 'нейтрально')).filter((b) => b.n >= 5);
+  if (fngB.length) lines.push('', 'Индекс страха и жадности при входе: ' + fngB.map((b) => `${b.k}: n=${b.n}, среднее ${sign(b.mean)}%`).join('; '));
+  const newsB = bucket(state.trades, (t) => (t.news_score == null ? null : t.news_score > 0 ? 'новости позитивные' : t.news_score < 0 ? 'новости негативные' : 'без новостей')).filter((b) => b.n >= 5);
+  if (newsB.length) lines.push('По новостному фону: ' + newsB.map((b) => `${b.k}: n=${b.n}, среднее ${sign(b.mean)}%`).join('; '));
+  lines.push(`Тормозов по новостям: ${state.stats.news_rejects}, отказов риск-менеджера: ${state.stats.risk_rejects}.`);
 
-  let suggestion = null;
-  let why = 'Явного преимущества у какого-либо порога нет — оставляю как есть.';
-  if (deep.n >= 8 && shallow.n >= 8) {
-    if (deep.avgPct - shallow.avgPct > 0.2 && currentOversold - L.step >= L.min_oversold) {
-      suggestion = currentOversold - L.step;
-      why = `Глубокие просадки (RSI < ${cut}) давали больше (${deep.avgPct.toFixed(2)}% против ${shallow.avgPct.toFixed(2)}%). Предлагаю порог ${suggestion}.`;
-    } else if (shallow.avgPct - deep.avgPct > 0.2 && currentOversold + L.step <= L.max_oversold) {
-      suggestion = currentOversold + L.step;
-      why = `Неглубокие просадки давали больше (${shallow.avgPct.toFixed(2)}% против ${deep.avgPct.toFixed(2)}%). Предлагаю порог ${suggestion}.`;
-    }
-  }
-
-  let verdict;
-  if (all.total <= 0) verdict = '⛔ Итог в минусе. О реальных деньгах речи быть не должно.';
-  else if (all.n < 100) verdict = '🟡 Итог в плюсе, но сделок меньше 100 — это может быть простая случайность.';
-  else verdict = '🟢 Итог в плюсе на большой выборке. Всё равно сначала продолжайте виртуальный режим ещё некоторое время.';
-
-  const text = [
-    '🧠 НЕДЕЛЬНЫЙ РАЗБОР',
-    `Сделок всего: ${all.n}, выигрышных: ${all.wins} (${all.winRate.toFixed(1)}%)`,
-    `Итог: ${all.total.toFixed(2)}, в среднем на сделку: ${all.avgPct.toFixed(2)}%`,
-    `Выходы: ${Object.entries(byReason).map(([k, v]) => `${k}=${v}`).join(', ')}`,
-    why,
-    verdict,
-    'Важно: это подсказка по небольшой выборке, а не доказательство.',
-  ].join('\n');
-
-  return { ready: true, suggestion, text, stats: { all, deep, shallow } };
+  const all = stats(state.trades);
+  lines.push('');
+  if (all.n < 30) lines.push(`Живых сделок пока ${all.n}: для выводов этого мало (нужно хотя бы 30, лучше 100).`);
+  else if (eq <= start) lines.push('⛔ Счёт не в плюсе. О реальных деньгах речи быть не должно.');
+  else lines.push('🟡 Счёт в плюсе, но это ещё не доказательство. Проверьте, обгоняет ли он простое удержание монет.');
+  lines.push('Важно: оценка по 30 дням истории предварительная и не гарантирует прибыль.');
+  return lines.join('\n');
 }
 
-module.exports = { analyze, summarize };
+module.exports = { buildReport };

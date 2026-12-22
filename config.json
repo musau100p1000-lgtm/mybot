@@ -1,32 +1,49 @@
 {
   "mode": "paper",
   "trading": {
-    "pair": "XBTUSD",
-    "timeframe_minutes": 15,
+    "pairs": ["XBTUSD", "ETHUSD", "SOLUSD", "XRPUSD", "ADAUSD"],
+    "timeframe_minutes": 60,
     "start_capital": 100,
     "fee_pct": 0.26,
     "slippage_pct": 0.05,
     "check_interval_seconds": 60
   },
-  "strategy": {
-    "rsi_period": 14,
-    "rsi_oversold": 30,
-    "ema_period": 100,
-    "trend_tolerance_pct": 3,
-    "take_profit_pct": 1.5,
-    "stop_loss_pct": 1.0
+  "strategies_enabled": ["rsi_dip", "ema_trend", "breakout", "bollinger_revert", "momentum_pullback"],
+  "selection": {
+    "min_trades": 15,
+    "min_expectancy_pct": 0.1,
+    "min_profit_factor": 1.15,
+    "min_t_stat": 1.0,
+    "validation_share": 0.33,
+    "min_validation_trades": 3,
+    "live_suspend_after": 8,
+    "live_suspend_days": 7
   },
   "risk": {
-    "position_size_pct": 50,
-    "max_daily_loss_pct": 5
+    "risk_per_trade_pct": 1,
+    "max_position_pct": 25,
+    "cash_buffer_pct": 10,
+    "max_concurrent": 3,
+    "min_order_usd": 5,
+    "max_orders_per_day": 6,
+    "max_daily_loss_pct": 4,
+    "max_drawdown_pct": 15,
+    "pause_days_after_drawdown": 3,
+    "blocked": []
+  },
+  "news": {
+    "enabled": true,
+    "block_hours": 3,
+    "fear_greed": true,
+    "feeds": [
+      "https://www.coindesk.com/arc/outboundfeeds/rss/",
+      "https://cointelegraph.com/rss",
+      "https://decrypt.co/feed",
+      "https://bitcoinmagazine.com/.rss/full/"
+    ],
+    "danger_words": []
   },
   "learning": {
-    "enabled": true,
-    "interval_days": 7,
-    "min_trades": 30,
-    "auto_apply": false,
-    "step": 2,
-    "min_oversold": 20,
-    "max_oversold": 40
+    "report_interval_days": 7
   }
 }

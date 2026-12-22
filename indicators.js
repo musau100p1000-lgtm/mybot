@@ -17,8 +17,31 @@ function ema(values, period) {
   return out;
 }
 
-// RSI (метод Уайлдера) — число от 0 до 100.
-// Низкое значение (< 30) означает, что цена недавно сильно упала.
+// Простая скользящая средняя.
+function sma(values, period) {
+  const out = new Array(values.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i];
+    if (i >= period) sum -= values[i - period];
+    if (i >= period - 1) out[i] = sum / period;
+  }
+  return out;
+}
+
+// Скользящее стандартное отклонение (мера «размаха» цены).
+function stdev(values, period) {
+  const m = sma(values, period);
+  const out = new Array(values.length).fill(null);
+  for (let i = period - 1; i < values.length; i++) {
+    let s = 0;
+    for (let j = i - period + 1; j <= i; j++) s += (values[j] - m[i]) ** 2;
+    out[i] = Math.sqrt(s / period);
+  }
+  return out;
+}
+
+// RSI (метод Уайлдера) — число от 0 до 100. Низкое значение: цена недавно сильно падала.
 function rsi(values, period) {
   const out = new Array(values.length).fill(null);
   if (values.length <= period) return out;
@@ -43,4 +66,46 @@ function rsi(values, period) {
   return out;
 }
 
-module.exports = { ema, rsi };
+// ATR — «средний размах свечи». Нужен, чтобы ставить стоп-лосс по реальной волатильности.
+function atr(high, low, close, period) {
+  const n = close.length;
+  const out = new Array(n).fill(null);
+  if (n <= period) return out;
+  const tr = new Array(n).fill(0);
+  for (let i = 1; i < n; i++) {
+    tr[i] = Math.max(high[i] - low[i], Math.abs(high[i] - close[i - 1]), Math.abs(low[i] - close[i - 1]));
+  }
+  let a = 0;
+  for (let i = 1; i <= period; i++) a += tr[i];
+  a /= period;
+  out[period] = a;
+  for (let i = period + 1; i < n; i++) {
+    a = (a * (period - 1) + tr[i]) / period;
+    out[i] = a;
+  }
+  return out;
+}
+
+// Максимум за n предыдущих значений (текущее не учитывается).
+function highestPrev(values, n) {
+  const out = new Array(values.length).fill(null);
+  for (let i = n; i < values.length; i++) {
+    let m = -Infinity;
+    for (let j = i - n; j < i; j++) if (values[j] > m) m = values[j];
+    out[i] = m;
+  }
+  return out;
+}
+
+// Минимум за n предыдущих значений.
+function lowestPrev(values, n) {
+  const out = new Array(values.length).fill(null);
+  for (let i = n; i < values.length; i++) {
+    let m = Infinity;
+    for (let j = i - n; j < i; j++) if (values[j] < m) m = values[j];
+    out[i] = m;
+  }
+  return out;
+}
+
+module.exports = { ema, sma, stdev, rsi, atr, highestPrev, lowestPrev };
