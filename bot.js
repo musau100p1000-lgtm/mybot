@@ -320,8 +320,12 @@ async function liveCycle(cfg, state) {
   if (!Object.keys(data).length) throw new Error('Не удалось получить цены: ' + failed.join('; '));
   if (failed.length) console.error('Часть пар недоступна: ' + failed.join('; '));
 
+  // Новости проверяем не чаще раза в N минут (иначе сайты отвечают HTTP 429 «слишком часто»).
+  // Между проверками действуют уже поставленные тормоза: они хранятся в состоянии бота.
   let news = null;
-  if (cfg.news.enabled) {
+  const everyMs = (cfg.news.check_every_minutes || 30) * 60 * 1000;
+  if (cfg.news.enabled && now - (state.news_last_ms || 0) >= everyMs) {
+    state.news_last_ms = now;
     try { news = await newsMod.check(cfg, state, now); } catch (e) { console.error('Новости недоступны:', e.message); }
   }
 
