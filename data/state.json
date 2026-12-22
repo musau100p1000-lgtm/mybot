@@ -3,11 +3,11 @@
   "position": null,
   "trades": [],
   "day": {
-    "date": "2026-12-21",
+    "date": "2026-12-22",
     "start_equity": 100,
     "notified": false
   },
-  "last_signal_time": 1797895800,
+  "last_signal_time": 1797913800,
   "last_learning_ms": 1797759997683,
   "last_heartbeat_ms": 1797874954099,
   "params": {},
