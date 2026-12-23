@@ -5,104 +5,98 @@
   "positions": {},
   "trades": [],
   "day": {
-    "date": "2026-12-22",
+    "date": "2026-12-23",
     "start_equity": 100,
     "orders": 0,
     "notified": false
   },
   "last_candle": {
-    "XBTUSD": 1797976800,
-    "SOLUSD": 1797976800,
-    "XRPUSD": 1797976800,
-    "ETHUSD": 1797976800,
-    "ADAUSD": 1797976800
+    "XBTUSD": 1797998400,
+    "SOLUSD": 1797998400,
+    "XRPUSD": 1797998400,
+    "ETHUSD": 1797998400,
+    "ADAUSD": 1797998400
   },
   "eval": {
-    "time": "2026-12-22T23:57:31.098Z",
+    "time": "2026-12-23T05:48:30.875Z",
     "table": {
       "rsi_dip": {
         "label": "Откат по RSI",
-        "n": 11,
-        "mean": -0.6429509348986673,
-        "pf": 0.4226907499325819,
-        "t": -1.3470196403113777,
-        "winRate": 36.36363636363637,
+        "n": 12,
+        "mean": -0.719086443336851,
+        "pf": 0.3750497234386657,
+        "t": -1.6256386507749652,
+        "winRate": 33.33333333333333,
         "valN": 4,
         "valMean": -0.9959699163622937,
         "approved": false,
-        "score": -1.3470196403113777
+        "score": -1.6256386507749652
       },
       "ema_trend": {
         "label": "Следование тренду (EMA)",
-        "n": 3,
-        "mean": 0.9610049396862682,
-        "pf": 1.8518050287489287,
-        "t": 0.36901103823452475,
-        "winRate": 66.66666666666666,
+        "n": 4,
+        "mean": -0.2656443589077184,
+        "pf": 0.8550408827867079,
+        "t": -0.12005755417602544,
+        "winRate": 50,
         "valN": 1,
-        "valMean": 0.6471377088018704,
+        "valMean": -3.945592254689434,
         "approved": false,
-        "score": 0.36901103823452475
+        "score": -0.12005755417602544
       },
       "breakout": {
         "label": "Пробой максимума",
-        "n": 45,
-        "mean": -0.23825399086984336,
-        "pf": 0.7988630679854078,
-        "t": -0.6309824144396414,
-        "winRate": 37.77777777777778,
-        "valN": 15,
-        "valMean": 0.1974908822091955,
+        "n": 47,
+        "mean": -0.35497302163307093,
+        "pf": 0.7186388211409283,
+        "t": -0.9573411385967071,
+        "winRate": 36.17021276595745,
+        "valN": 16,
+        "valMean": -0.4695889063278531,
         "approved": false,
-        "score": -0.6309824144396414
+        "score": -0.9573411385967071
       },
       "bollinger_revert": {
         "label": "Возврат к средней (Боллинджер)",
         "n": 94,
-        "mean": -1.3519651994441424,
-        "pf": 0.3367770022859456,
-        "t": -4.495578332828552,
-        "winRate": 38.297872340425535,
+        "mean": -1.3027121840527671,
+        "pf": 0.35127087971381393,
+        "t": -4.311408796094932,
+        "winRate": 39.361702127659576,
         "valN": 31,
         "valMean": -0.21178553215353532,
         "approved": false,
-        "score": -4.495578332828552
+        "score": -4.311408796094932
       },
       "momentum_pullback": {
         "label": "Откат в растущем тренде",
         "n": 15,
-        "mean": -1.3244885703870357,
-        "pf": 0.33459166898070386,
-        "t": -2.104881561892763,
+        "mean": -1.3244885860143745,
+        "pf": 0.3345916663538243,
+        "t": -2.1048815806428025,
         "winRate": 20,
         "valN": 5,
         "valMean": 0.0727504369410358,
         "approved": false,
-        "score": -2.104881561892763
+        "score": -2.1048815806428025
       }
     }
   },
   "suspended": {},
   "live_reset": {},
-  "blocks": {
-    "XBTUSD": 1797991348000,
-    "ETHUSD": 1797991348000,
-    "SOLUSD": 1797991348000,
-    "XRPUSD": 1797991348000,
-    "ADAUSD": 1797991348000
-  },
+  "blocks": {},
   "news_seen": [
     "https://decrypt.co/385599/doj-seizes-48-domains-behind-po-wealth-sharing-crypto-ponzi-scheme",
     "https://cointelegraph.com/news/crypto-exchange-paribu-halts-withdrawals-after-hot-wallet-incident?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound"
   ],
   "news_score": {
-    "XBTUSD": -1,
-    "ETHUSD": -2,
-    "SOLUSD": -2,
-    "XRPUSD": -2,
-    "ADAUSD": -2
+    "XBTUSD": 1,
+    "ETHUSD": -1,
+    "SOLUSD": -1,
+    "XRPUSD": -1,
+    "ADAUSD": -1
   },
-  "fng": 12,
+  "fng": 10,
   "peak_equity": 100,
   "paused_until": null,
   "bench": {
@@ -119,11 +113,11 @@
   "last_learning_ms": 1797928764430,
   "last_heartbeat_ms": 1797928764430,
   "last_prices": {
-    "ETHUSD": 1547.23,
-    "XBTUSD": 48013.7,
-    "SOLUSD": 60.42,
-    "XRPUSD": 0.78001,
-    "ADAUSD": 0.130326
+    "XBTUSD": 47075.1,
+    "SOLUSD": 58.39,
+    "ETHUSD": 1520.83,
+    "ADAUSD": 0.12564,
+    "XRPUSD": 0.76327
   },
-  "news_last_ms": 1797983851098
+  "news_last_ms": 1798004910875
 }
