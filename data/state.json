@@ -11,26 +11,26 @@
     "notified": false
   },
   "last_candle": {
-    "XBTUSD": 1798048800,
-    "SOLUSD": 1798048800,
-    "XRPUSD": 1798048800,
-    "ETHUSD": 1798048800,
-    "ADAUSD": 1798048800
+    "XBTUSD": 1798063200,
+    "SOLUSD": 1798063200,
+    "XRPUSD": 1798063200,
+    "ETHUSD": 1798063200,
+    "ADAUSD": 1798063200
   },
   "eval": {
-    "time": "2026-12-23T19:22:11.996Z",
+    "time": "2026-12-23T23:47:58.441Z",
     "table": {
       "rsi_dip": {
         "label": "Откат по RSI",
         "n": 12,
-        "mean": -1.0535763705938301,
-        "pf": 0.21715502715831042,
-        "t": -2.6749169364822705,
+        "mean": -1.053571511704656,
+        "pf": 0.21715752986191506,
+        "t": -2.6748975391725605,
         "winRate": 25,
         "valN": 4,
         "valMean": -0.9959699163622937,
         "approved": false,
-        "score": -2.6749169364822705
+        "score": -2.6748975391725605
       },
       "ema_trend": {
         "label": "Следование тренду (EMA)",
@@ -47,38 +47,38 @@
       "breakout": {
         "label": "Пробой максимума",
         "n": 51,
-        "mean": -0.7289717174173289,
-        "pf": 0.49758522370000213,
-        "t": -2.206545924218568,
+        "mean": -0.7290399490318888,
+        "pf": 0.4975618253935259,
+        "t": -2.2067027386578983,
         "winRate": 29.411764705882355,
         "valN": 17,
         "valMean": -0.861359284462764,
         "approved": false,
-        "score": -2.206545924218568
+        "score": -2.2067027386578983
       },
       "bollinger_revert": {
         "label": "Возврат к средней (Боллинджер)",
-        "n": 95,
-        "mean": -1.311644107283512,
-        "pf": 0.3492357245013372,
-        "t": -4.368363108432659,
-        "winRate": 38.94736842105263,
+        "n": 93,
+        "mean": -1.3694588891581132,
+        "pf": 0.33144017703807327,
+        "t": -4.543985855250337,
+        "winRate": 37.634408602150536,
         "valN": 31,
         "valMean": -0.21178553215353532,
         "approved": false,
-        "score": -4.368363108432659
+        "score": -4.543985855250337
       },
       "momentum_pullback": {
         "label": "Откат в растущем тренде",
         "n": 16,
-        "mean": -1.3698833907746693,
-        "pf": 0.3130867429165318,
-        "t": -2.3204450032479564,
+        "mean": -1.3616727187631166,
+        "pf": 0.3143810979840031,
+        "t": -2.31062669422522,
         "winRate": 18.75,
         "valN": 5,
         "valMean": 0.0727504369410358,
         "approved": false,
-        "score": -2.3204450032479564
+        "score": -2.31062669422522
       }
     }
   },
@@ -90,11 +90,11 @@
     "https://cointelegraph.com/news/crypto-exchange-paribu-halts-withdrawals-after-hot-wallet-incident?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound"
   ],
   "news_score": {
-    "XBTUSD": 2,
-    "ETHUSD": 0,
-    "SOLUSD": -1,
-    "XRPUSD": -1,
-    "ADAUSD": -1
+    "XBTUSD": 3,
+    "ETHUSD": 1,
+    "SOLUSD": 0,
+    "XRPUSD": 0,
+    "ADAUSD": 0
   },
   "fng": 10,
   "peak_equity": 100,
@@ -113,11 +113,11 @@
   "last_learning_ms": 1797928764430,
   "last_heartbeat_ms": 1798029958807,
   "last_prices": {
-    "XBTUSD": 46932.8,
-    "SOLUSD": 59.23,
-    "ETHUSD": 1511.6,
-    "XRPUSD": 0.7698,
-    "ADAUSD": 0.126355
+    "SOLUSD": 59.1,
+    "XRPUSD": 0.7755,
+    "XBTUSD": 46974,
+    "ADAUSD": 0.127357,
+    "ETHUSD": 1521.49
   },
-  "news_last_ms": 1798053731996
+  "news_last_ms": 1798069678441
 }
