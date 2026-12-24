@@ -4,25 +4,47 @@
 // запрет, иск и т.п.) и ставит «тормоз» на новые покупки по затронутым монетам.
 // Бот НЕ торгует на основе новостей и не «понимает» их смысл: это только защита.
 
-const COINS = {
-  XBTUSD: { name: 'BTC', re: /\b(bitcoin|btc)\b/i },
-  ETHUSD: { name: 'ETH', re: /\b(ethereum|ether|eth)\b/i },
-  SOLUSD: { name: 'SOL', re: /\b(solana|sol)\b/i },
-  XRPUSD: { name: 'XRP', re: /\b(xrp|ripple)\b/i },
-  ADAUSD: { name: 'ADA', re: /\b(cardano|ada)\b/i },
+// Названия монет для поиска в заголовках. Для остальных ищем сам тикер (если он не похож на обычное слово).
+const NAMES = {
+  XBT: 'bitcoin|btc', ETH: 'ethereum|ether|eth', SOL: 'solana|sol', XRP: 'xrp|ripple', ADA: 'cardano|ada',
+  DOGE: 'dogecoin|doge', DOT: 'polkadot', LINK: 'chainlink', AVAX: 'avalanche|avax', LTC: 'litecoin',
+  BCH: 'bitcoin cash', ATOM: 'cosmos', XLM: 'stellar', TRX: 'tron', POL: 'polygon', MATIC: 'polygon',
+  UNI: 'uniswap', AAVE: 'aave', NEAR: 'near protocol', SUI: 'sui', TON: 'toncoin', SHIB: 'shiba inu|shib',
 };
+const AMBIGUOUS = new Set(['ONE', 'OP', 'GAS', 'FIL', 'APE', 'ARB', 'S', 'SAND', 'MINA', 'FLOW', 'AUDIO', 'ENS']);
+const reCache = new Map();
+function baseOf(pair) {
+  const b = pair.replace(/USD$/, '');
+  return b === 'XDG' ? 'DOGE' : b;
+}
+function coinRe(pair) {
+  if (reCache.has(pair)) return reCache.get(pair);
+  const base = baseOf(pair);
+  let re = null;
+  const key = base === 'BTC' ? 'XBT' : base;
+  if (NAMES[key]) re = new RegExp('\\b(' + NAMES[key] + ')\\b', 'i');
+  else if (base.length >= 3 && !AMBIGUOUS.has(base)) re = new RegExp('\\b' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+  reCache.set(pair, re);
+  return re;
+}
 const MARKET_RE = /\b(crypto|cryptocurrency|cryptocurrencies|stablecoin|stablecoins|defi|tether|usdt|usdc|binance|coinbase|kraken|exchange)\b/i;
 
 const DEFAULT_DANGER = ['hack', 'hacked', 'hackers', 'exploit', 'exploited', 'stolen', 'theft', 'drained', 'bankrupt', 'bankruptcy',
   'insolvent', 'insolvency', 'halts withdrawals', 'halted withdrawals', 'suspends withdrawals', 'delist', 'delists', 'delisting',
   'ban', 'bans', 'banned', 'crackdown', 'lawsuit', 'sues', 'sued', 'charges', 'charged', 'indictment', 'fraud', 'ponzi',
   'rug pull', 'depeg', 'depegs', 'collapse', 'collapses', 'crash', 'crashes', 'plunge', 'plunges', 'plummets', 'outage', 'shutdown'];
+// Если в заголовке есть тревожное слово, но и слово о возврате или раскрытии, это не повод для тормоза
+// («полиция вернула украденное», «хакер арестован»).
+const MITIGATING = ['recover', 'recovers', 'recovered', 'recovery', 'seized', 'seizes', 'arrest', 'arrests', 'arrested', 'returned',
+  'returns', 'refund', 'refunds', 'refunded', 'reimburse', 'reimburses', 'reimbursed', 'repaid', 'restored', 'patched', 'fixed',
+  'foiled', 'thwarted', 'dismissed', 'dropped', 'acquitted', 'cleared'];
 const POSITIVE = ['approval', 'approved', 'etf', 'adoption', 'partnership', 'upgrade', 'record high', 'all-time high', 'rally', 'surge', 'inflows'];
 
 const wordRe = (words) => new RegExp('\\b(' + words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'i');
 
 function coinName(pair) {
-  return (COINS[pair] && COINS[pair].name) || pair.replace(/USD$/, '');
+  const b = baseOf(pair);
+  return b === 'XBT' ? 'BTC' : b;
 }
 
 function decode(s) {
@@ -60,6 +82,7 @@ function analyzeItems(items, cfg, now) {
   const pairs = cfg.trading.pairs;
   const dangerRe = wordRe(N.danger_words && N.danger_words.length ? N.danger_words : DEFAULT_DANGER);
   const posRe = wordRe(POSITIVE);
+  const mitRe = wordRe(MITIGATING);
   const blockMs = N.block_hours * 3600 * 1000;
   const blocks = {};
   const score = {};
@@ -67,10 +90,10 @@ function analyzeItems(items, cfg, now) {
   for (const p of pairs) score[p] = 0;
   for (const it of items) {
     if (!it.date || !it.title || now - it.date > 24 * 3600 * 1000) continue;
-    const mentioned = pairs.filter((p) => COINS[p] && COINS[p].re.test(it.title));
+    const mentioned = pairs.filter((p) => { const re = coinRe(p); return re && re.test(it.title); });
     const affected = mentioned.length ? mentioned : (MARKET_RE.test(it.title) ? pairs : []);
     if (!affected.length) continue;
-    const danger = dangerRe.test(it.title);
+    const danger = dangerRe.test(it.title) && !mitRe.test(it.title);
     if (danger) {
       for (const p of affected) score[p] -= 1;
       if (now - it.date <= blockMs) {

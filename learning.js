@@ -32,7 +32,8 @@ function buildReport(state, cfg, eq, benchPct) {
     const live = stats(state.trades.filter((t) => t.strategy === name));
     const susp = state.suspended && state.suspended[name] > Date.now() ? ', ОТКЛЮЧЕНА за убытки' : '';
     if (!e) { lines.push(`• ${STRATEGIES[name].label}: нет данных`); continue; }
-    lines.push(`• ${e.label}: ${e.approved ? 'ДОПУЩЕНА' : 'не допущена'}${susp}. История: сделок ${e.n}, среднее ${sign(e.mean)}%, PF ${f(e.pf)}, t=${f(e.t, 1)}. Живых: ${live.n}${live.n ? `, среднее ${sign(live.mean)}%` : ''}`);
+    const by = e.approved ? ({ history: ' (по истории)', live: ' (по живой проверке)' }[e.approvedBy] || '') : (e.approvedBy === 'veto' ? ' (отозвана живой проверкой)' : '');
+    lines.push(`• ${e.label}: ${e.approved ? 'ДОПУЩЕНА' + by : 'не допущена' + by}${susp}. История: сделок ${e.n}, среднее ${sign(e.mean)}%, PF ${f(e.pf)}. В тени вживую: ${e.liveN || 0}${e.liveN ? `, среднее ${sign(e.liveMean)}%, PF ${f(e.livePf)}` : ''}. Сделок на счёте: ${live.n}`);
   }
   const approved = names.filter((n) => table[n] && table[n].approved);
   if (!approved.length) lines.push('', 'Ни одна стратегия не прошла проверку, поэтому бот сидит в деньгах. Это нормально: нет преимущества, нет сделок.');

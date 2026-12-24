@@ -92,6 +92,48 @@ assert(!an.blocks.SOLUSD, 'старая (20 ч) новость не блокир
 assert(an.score.ETHUSD > 0 && an.score.XBTUSD < 0);
 console.log('✔ новостной фильтр (RSS и Atom, блокировки, оценка фона)');
 
+// ---- 4б. Выбор пар (имитация ответов Kraken) и поиск разных монет в новостях
+const fakeAssets = {
+  XXBTZUSD: { altname: 'XBTUSD', quote: 'ZUSD', status: 'online' },
+  XETHZUSD: { altname: 'ETHUSD', quote: 'ZUSD', status: 'online' },
+  SOLUSD: { altname: 'SOLUSD', quote: 'ZUSD', status: 'online' },
+  XDGUSD: { altname: 'XDGUSD', quote: 'ZUSD', status: 'online' },
+  USDTZUSD: { altname: 'USDTUSD', quote: 'ZUSD', status: 'online' },
+  ZEURZUSD: { altname: 'EURUSD', quote: 'ZUSD', status: 'online' },
+  'DOT.SUSD': { altname: 'DOT.SUSD', quote: 'ZUSD', status: 'online' },
+  SHIBEUR: { altname: 'SHIBEUR', quote: 'ZEUR', status: 'online' },
+  TINYUSD: { altname: 'TINYUSD', quote: 'ZUSD', status: 'online' },
+  OLDUSD: { altname: 'OLDUSD', quote: 'ZUSD', status: 'cancel_only' },
+  'XBTUSD.d': { altname: 'XBTUSD.d', quote: 'ZUSD', status: 'online' },
+};
+const tk = (vol, price) => ({ v: ['0', String(vol)], c: [String(price), '1'] });
+const fakeTickers = {
+  XXBTZUSD: tk(1000, 50000), XETHZUSD: tk(20000, 3000), SOLUSD: tk(300000, 100), XDGUSD: tk(50e6, 0.2),
+  USDTZUSD: tk(1e9, 1), ZEURZUSD: tk(1e8, 1.1), 'DOT.SUSD': tk(1e6, 8), SHIBEUR: tk(1e12, 0.00001),
+  TINYUSD: tk(10, 1), OLDUSD: tk(1e9, 1), 'XBTUSD.d': tk(1e6, 5e4),
+};
+const cfgU = JSON.parse(JSON.stringify(cfg));
+cfgU.trading.universe.top_n = 3;
+const chosenU = bot.selectUniverse(fakeAssets, fakeTickers, cfgU);
+assert.deepStrictEqual(chosenU.slice().sort(), ['ETHUSD', 'SOLUSD', 'XBTUSD'], 'выбор пар: ' + chosenU.join());
+cfgU.trading.universe.top_n = 4;
+assert(bot.selectUniverse(fakeAssets, fakeTickers, cfgU).includes('XDGUSD'), 'DOGE должен войти при top_n=4');
+for (const bad of ['USDTUSD', 'EURUSD', 'DOT.SUSD', 'SHIBEUR', 'TINYUSD', 'OLDUSD', 'XBTUSD.d']) assert(!chosenU.includes(bad), 'не должно попасть: ' + bad);
+const cfgM = JSON.parse(JSON.stringify(cfg));
+cfgM.trading.pairs = ['XBTUSD', 'XDGUSD', 'DOTUSD', 'ONEUSD'];
+const itemsM = [
+  { title: 'Dogecoin exchange hack drains funds', link: 'a', date: NOW - 60e3 },
+  { title: 'Polkadot bridge exploited', link: 'b', date: NOW - 60e3 },
+  { title: 'One more reason to be careful, says analyst', link: 'c', date: NOW - 60e3 },
+];
+const anM = news.analyzeItems(itemsM, cfgM, NOW);
+assert(anM.blocks.XDGUSD > NOW && anM.blocks.DOTUSD > NOW, 'новости про DOGE и DOT должны блокировать их пары');
+assert(!anM.blocks.ONEUSD, 'обычное слово «one» не должно считаться монетой');
+const st0 = bot.newState(cfg);
+st0.bench = { XBTUSD: 100, ETHUSD: 100, SOLUSD: 1 };
+assert(Math.abs(bot.benchPct(st0, { XBTUSD: 110, ETHUSD: 130, SOLUSD: 50 }) - 20) < 1e-9, 'бенчмарк = только BTC и ETH');
+console.log('✔ выбор ликвидных пар (без стейблкоинов, фиата и закрытых пар) и поиск разных монет в новостях');
+
 // ---- 5. Полный цикл бота (смягчённый отбор, чтобы сделки точно происходили)
 const cfgT = JSON.parse(JSON.stringify(cfg));
 cfgT.trading.pairs = pairs;
@@ -126,6 +168,66 @@ const r2 = run(cfgT, { XBTUSD: 1e12 });
 assert(r2.state.trades.every((t) => t.pair !== 'XBTUSD'), 'при новостном тормозе покупок BTC быть не должно');
 assert(r2.state.stats.news_rejects >= 0);
 console.log('✔ новостной тормоз реально блокирует покупки (BTC заблокирован, сделок по BTC нет)');
+
+// ---- 5б. Редкие запуски: бот включается раз в 6 часов и проигрывает пропущенное
+function runSparse(cfgX, every) {
+  const state = bot.newState(cfgX);
+  for (let k = 740; k < 2500; k += every) {
+    const full = {};
+    const data = {};
+    for (const p of pairs) { full[p] = series[p].slice(k - 719, k + 1); data[p] = { candles: full[p] }; }
+    const now = (T0 + k * 3600) * 1000;
+    bot.replayMissed(state, cfgX, full);
+    bot.processCycle(state, cfgX, data, null, now);
+    assert(state.cash >= -1e-9);
+  }
+  return state;
+}
+const sparse = runSparse(cfgT, 6);
+const dense = r1.state.trades.length;
+assert(sparse.trades.length > 0, 'при редких запусках сделки тоже должны быть');
+const ratio = sparse.trades.length / dense;
+assert(ratio > 0.6 && ratio < 1.4, `при редких запусках число сделок должно быть близким (${sparse.trades.length} против ${dense})`);
+console.log(`✔ редкие запуски (раз в 6 ч) с проигрыванием пропущенного: сделок ${sparse.trades.length} против ${dense} при запуске каждый час`);
+
+// ---- 5в. Новости: хорошая новость со словом «stolen» не должна тормозить покупки
+const cfgS = JSON.parse(JSON.stringify(cfg));
+cfgS.trading.pairs = ['XBTUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'ADAUSD'];
+const good = news.analyzeItems([{ title: 'Singapore police, Tether recover $3.8M in stolen crypto in 6 hours', link: 'g', date: NOW - 60e3 }], cfgS, NOW);
+assert.strictEqual(Object.keys(good.blocks).length, 0, 'возврат украденного не должен блокировать покупки');
+const bad = news.analyzeItems([{ title: 'Tether exchange hacked, funds stolen', link: 'b', date: NOW - 60e3 }], cfgS, NOW);
+assert.strictEqual(Object.keys(bad.blocks).length, 5, 'настоящий взлом должен блокировать');
+console.log('✔ новости: возврат украденного не тормозит, взлом тормозит');
+
+// ---- 5г. Теневая торговля: идёт даже когда ни одна стратегия не допущена
+function runStrict(n) {
+  const state = bot.newState(cfg);
+  for (let k = 740; k < 740 + n; k++) {
+    const data = {};
+    for (const p of pairs) data[p] = { candles: series[p].slice(k - 719, k + 1) };
+    bot.processCycle(state, cfg, data, null, (T0 + k * 3600) * 1000);
+  }
+  return state;
+}
+const strict = runStrict(1700);
+assert(strict.shadow.trades.length > 20, 'в тени должны идти сделки, даже если на счёте их нет');
+assert(strict.shadow.trades.every((t) => Number.isFinite(t.r)));
+console.log(`✔ теневая торговля: в тени ${strict.shadow.trades.length} сделок, на счёте ${strict.trades.length}`);
+
+// допуск и отзыв по живым данным
+const mk = (name, mean) => Array.from({ length: 40 }, (_, i) => ({ s: name, p: 'XBTUSD', r: mean + (i % 2 ? 0.4 : -0.4), k: 'x' }));
+const sPromote = bot.newState(cfg);
+sPromote.shadow.trades = mk('breakout', 1.0);
+const dataLast = {};
+for (const p of pairs) dataLast[p] = { candles: series[p].slice(2500 - 720, 2500) };
+bot.processCycle(sPromote, cfg, dataLast, null, (T0 + 2499 * 3600) * 1000);
+assert.strictEqual(sPromote.eval.table.breakout.approved, true, 'хорошие живые результаты должны допустить стратегию');
+assert.strictEqual(sPromote.eval.table.breakout.approvedBy, 'live');
+const sVeto = bot.newState(cfgT);
+sVeto.shadow.trades = mk('breakout', -1.0);
+bot.processCycle(sVeto, cfgT, dataLast, null, (T0 + 2499 * 3600) * 1000);
+assert.strictEqual(sVeto.eval.table.breakout.approved, false, 'плохие живые результаты должны отозвать допуск');
+console.log('✔ живая проверка допускает хорошие стратегии и отзывает плохие');
 
 // ---- 6. Отчёт и статус
 const prices = Object.fromEntries(pairs.map((p) => [p, series[p][2499].c]));

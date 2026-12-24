@@ -1,14 +1,41 @@
 {
   "mode": "paper",
   "trading": {
-    "pairs": ["XBTUSD", "ETHUSD", "SOLUSD", "XRPUSD", "ADAUSD"],
+    "pairs": [
+      "XBTUSD",
+      "ETHUSD",
+      "SOLUSD",
+      "XRPUSD",
+      "ADAUSD"
+    ],
     "timeframe_minutes": 60,
     "start_capital": 100,
     "fee_pct": 0.26,
     "slippage_pct": 0.05,
-    "check_interval_seconds": 60
+    "check_interval_seconds": 60,
+    "universe": {
+      "mode": "auto",
+      "top_n": 15,
+      "min_volume_usd": 3000000,
+      "refresh_hours": 24,
+      "always_include": [
+        "XBTUSD",
+        "ETHUSD"
+      ],
+      "benchmark": [
+        "XBTUSD",
+        "ETHUSD"
+      ],
+      "request_gap_ms": 800
+    }
   },
-  "strategies_enabled": ["rsi_dip", "ema_trend", "breakout", "bollinger_revert", "momentum_pullback"],
+  "strategies_enabled": [
+    "rsi_dip",
+    "ema_trend",
+    "breakout",
+    "bollinger_revert",
+    "momentum_pullback"
+  ],
   "selection": {
     "min_trades": 15,
     "min_expectancy_pct": 0.1,
@@ -17,7 +44,9 @@
     "validation_share": 0.33,
     "min_validation_trades": 3,
     "live_suspend_after": 8,
-    "live_suspend_days": 7
+    "live_suspend_days": 7,
+    "shadow_min_trades": 30,
+    "shadow_min_t": 1.5
   },
   "risk": {
     "risk_per_trade_pct": 1,

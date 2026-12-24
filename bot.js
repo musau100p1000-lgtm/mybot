@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { STRATEGIES, prepare } = require('./strategies');
-const { evaluateAll } = require('./backtest');
+const { evaluateAll, stats } = require('./backtest');
 const { sizeOrder, checkOrder } = require('./risk');
 const newsMod = require('./news');
 const learning = require('./learning');
@@ -20,6 +20,7 @@ const DATA_DIR = path.join(ROOT, 'data');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const DAY_MS = 24 * 60 * 60 * 1000;
 const f = (x, d = 2) => Number(x).toFixed(d);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sign = (x) => (x >= 0 ? '+' : '') + f(x);
 
 // ---------- Настройки и состояние ----------
@@ -60,6 +61,9 @@ function newState(cfg) {
     peak_equity: cfg.trading.start_capital,
     paused_until: null,
     bench: {},
+    bench_pairs: (cfg.trading.universe && cfg.trading.universe.benchmark) || ['XBTUSD', 'ETHUSD'],
+    universe: null,
+    shadow: { pos: {}, trades: [] },
     stats: { news_rejects: 0, risk_rejects: 0 },
     last_learning_ms: Date.now(),
     last_heartbeat_ms: Date.now(),
@@ -99,7 +103,8 @@ function rollDay(state, eq, now) {
 }
 
 function benchPct(state, prices) {
-  const rel = Object.keys(state.bench).filter((p) => prices[p]).map((p) => prices[p] / state.bench[p] - 1);
+  const bp = state.bench_pairs || ['XBTUSD', 'ETHUSD'];
+  const rel = bp.filter((p) => state.bench[p] && prices[p]).map((p) => prices[p] / state.bench[p] - 1);
   return rel.length ? (rel.reduce((a, b) => a + b, 0) / rel.length) * 100 : 0;
 }
 
@@ -146,7 +151,61 @@ function closePosition(state, cfg, pair, price, now, reason) {
 // ---------- Один шаг логики (используется и живым ботом, и тестом) ----------
 // data = { пара: { candles: [{t,o,h,l,c,v}, ...] } }, последняя свеча ещё не закрыта.
 
-function processCycle(state, cfg, data, news, now) {
+function netPct(cfg, ep, exitPx) {
+  const fee = cfg.trading.fee_pct / 100;
+  const slip = cfg.trading.slippage_pct / 100;
+  return ((1 - fee) * (1 - fee) * ((exitPx * (1 - slip)) / ep) - 1) * 100;
+}
+
+// ТЕНЕВАЯ ТОРГОВЛЯ: каждая стратегия по каждой монете торгует «понарошку» маленькой виртуальной ставкой,
+// независимо от того, допущена она или нет. Деньги счёта не затрагиваются. Это живая проверка вперёд:
+// по ней видно, правда ли стратегия работает прямо сейчас, а не только на истории.
+function updateShadow(state, cfg, info, getPrep, names, now, replay, tfMs) {
+  const sh = state.shadow;
+  const slip = cfg.trading.slippage_pct / 100;
+  for (const p of Object.keys(info)) {
+    const x = info[p].isNew ? getPrep(p) : null;
+    for (const name of names) {
+      const S = STRATEGIES[name];
+      const key = name + '|' + p;
+      let pos = sh.pos[key];
+      if (pos) {
+        let reason = null;
+        let px = info[p].price;
+        const bar = info[p].lastBar;
+        if (replay) {
+          if (pos.t <= bar.t * 1000) {
+            if (bar.l <= pos.sl) { reason = 'stop_loss'; px = pos.sl; }
+            else if (bar.h >= pos.tp) { reason = 'take_profit'; px = pos.tp; }
+          }
+        } else if (px <= pos.sl) reason = 'stop_loss';
+        else if (px >= pos.tp) reason = 'take_profit';
+        if (!reason) {
+          if (now - pos.t >= S.max_hold * tfMs) reason = 'time_exit';
+          else if (x && S.exit(x, x.n - 1)) reason = 'signal_exit';
+        }
+        if (reason) {
+          sh.trades.push({ s: name, p, r: netPct(cfg, pos.ep, px), k: reason });
+          delete sh.pos[key];
+          pos = null;
+        }
+      }
+      if (!pos && x && !((state.blocks || {})[p] > now)) {
+        const i = x.n - 1;
+        if (S.signal(x, i)) {
+          const ep = info[p].price * (1 + slip);
+          const sl = ep - S.sl_atr * x.atr[i];
+          if (sl > 0) sh.pos[key] = { ep, sl, tp: ep + S.tp_atr * x.atr[i], t: now };
+        }
+      }
+    }
+  }
+  if (sh.trades.length > 3000) sh.trades = sh.trades.slice(-3000);
+}
+
+function processCycle(state, cfg, data, news, now, opts) {
+  state.shadow = state.shadow || { pos: {}, trades: [] };
+  const replay = !!(opts && opts.replay); // режим «проиграть пропущенный час задним числом»
   const events = [];
   const R = cfg.risk;
   const tfMs = cfg.trading.timeframe_minutes * 60 * 1000;
@@ -161,7 +220,11 @@ function processCycle(state, cfg, data, news, now) {
     const c = data[p].candles;
     const closed = c.slice(0, -1);
     const candleTime = closed[closed.length - 1].t;
-    info[p] = { price: c[c.length - 1].c, closed, candleTime, isNew: state.last_candle[p] !== candleTime };
+    const lastBar = closed[closed.length - 1];
+    info[p] = {
+      price: replay ? lastBar.c : c[c.length - 1].c, closed, candleTime, lastBar,
+      isNew: !(state.last_candle[p] >= candleTime),
+    };
     prices[p] = info[p].price;
     if (state.positions[p]) state.positions[p].last_price = info[p].price;
     if (!state.bench[p]) state.bench[p] = info[p].price;
@@ -194,23 +257,49 @@ function processCycle(state, cfg, data, news, now) {
     if (!info[p]) continue;
     const pos = state.positions[p];
     const S = STRATEGIES[pos.strategy];
-    const price = info[p].price;
+    let price = info[p].price;
     let reason = null;
-    if (price <= pos.sl) reason = 'stop_loss';
+    const bar = info[p].lastBar;
+    if (replay) {
+      // свеча целиком в прошлом: стоп и цель проверяем по её минимуму и максимуму (стоп приоритетнее)
+      if (Date.parse(pos.entry_time) <= bar.t * 1000) {
+        if (bar.l <= pos.sl) { reason = 'stop_loss'; price = pos.sl; }
+        else if (bar.h >= pos.tp) { reason = 'take_profit'; price = pos.tp; }
+      }
+    } else if (price <= pos.sl) reason = 'stop_loss';
     else if (price >= pos.tp) reason = 'take_profit';
-    else if (now - Date.parse(pos.entry_time) >= S.max_hold * tfMs) reason = 'time_exit';
-    else if (info[p].isNew) {
-      const x = getPrep(p);
-      if (S.exit(x, x.n - 1)) reason = 'signal_exit';
+    if (!reason) {
+      if (now - Date.parse(pos.entry_time) >= S.max_hold * tfMs) reason = 'time_exit';
+      else if (info[p].isNew) {
+        const x = getPrep(p);
+        if (S.exit(x, x.n - 1)) reason = 'signal_exit';
+      }
     }
     if (reason) events.push(closePosition(state, cfg, p, price, now, reason));
   }
+
+  updateShadow(state, cfg, info, getPrep, names, now, replay, tfMs);
 
   // Переоценка стратегий на свежей истории (раз в новую свечу)
   if (!state.eval || pairs.some((p) => info[p].isNew)) {
     const prepared = {};
     for (const p of pairs) prepared[p] = getPrep(p);
     const table = evaluateAll(prepared, cfg, names);
+    // Живая (теневая) проверка весомее истории: хорошие живые результаты допускают стратегию,
+    // стабильно плохие отзывают допуск.
+    const SH = cfg.selection;
+    const shN = SH.shadow_min_trades ?? 30;
+    const shT = SH.shadow_min_t ?? 1.5;
+    for (const name of names) {
+      const e = table[name];
+      const sst = stats(state.shadow.trades.filter((t) => t.s === name).map((t) => ({ net_pct: t.r })));
+      e.liveN = sst.n; e.liveMean = sst.mean; e.liveT = sst.t; e.livePf = sst.pf;
+      e.approvedBy = e.approved ? 'history' : null;
+      if (sst.n >= shN) {
+        if (sst.mean < 0) { if (e.approved) e.approvedBy = 'veto'; e.approved = false; }
+        else if (!e.approved && sst.mean >= SH.min_expectancy_pct && sst.t >= shT && sst.pf >= SH.min_profit_factor) { e.approved = true; e.approvedBy = 'live'; }
+      }
+    }
     const before = state.eval ? names.filter((n) => state.eval.table[n] && state.eval.table[n].approved) : null;
     state.eval = { time: new Date(now).toISOString(), table };
     const after = names.filter((n) => table[n].approved);
@@ -266,8 +355,33 @@ function processCycle(state, cfg, data, news, now) {
       { news_score: (state.news_score || {})[c.p] ?? 0, fng: state.fng }));
   }
 
-  for (const p of pairs) state.last_candle[p] = info[p].candleTime;
+  for (const p of pairs) state.last_candle[p] = Math.max(state.last_candle[p] || 0, info[p].candleTime);
   state.last_prices = prices;
+  return events;
+}
+
+// Если бот не запускался несколько часов (GitHub запускает расписание нерегулярно),
+// проигрываем пропущенные закрытые свечи по порядку, как будто бот был включён всё время.
+// Самую свежую закрытую свечу не трогаем: её обработает обычный шаг по живой цене.
+function replayMissed(state, cfg, full) {
+  const times = new Set();
+  for (const p of Object.keys(full)) {
+    const last = state.last_candle[p];
+    if (last == null) continue;
+    full[p].slice(0, -1).filter((b) => b.t > last).slice(0, -1).slice(-72).forEach((b) => times.add(b.t));
+  }
+  const events = [];
+  for (const t of [...times].sort((a, b) => a - b)) {
+    const data = {};
+    for (const p of Object.keys(full)) {
+      const c = full[p];
+      const idx = c.findIndex((b) => b.t === t);
+      if (idx < 0 || idx + 1 >= c.length) continue;
+      data[p] = { candles: c.slice(Math.max(0, idx + 2 - 720), idx + 2) };
+    }
+    if (!Object.keys(data).length) continue;
+    events.push(...processCycle(state, cfg, data, null, (t + cfg.trading.timeframe_minutes * 60) * 1000, { replay: true }));
+  }
   return events;
 }
 
@@ -286,6 +400,7 @@ function statusText(state, cfg) {
       ? 'Открыто: ' + Object.entries(state.positions).map(([p, pos]) => `${newsMod.coinName(p)} (${STRATEGIES[pos.strategy].label})`).join(', ')
       : 'Открытых позиций нет',
     `Допущены стратегии: ${approved.length ? approved.join(', ') : 'никто (бот в деньгах)'}`,
+    `Тест всех стратегий «в тени»: ${(state.shadow ? state.shadow.trades.length : 0)} сделок, открыто ${(state.shadow ? Object.keys(state.shadow.pos).length : 0)} (деньги счёта не затронуты)`,
   ];
   if (state.fng != null) lines.push(`Индекс страха и жадности: ${state.fng}`);
   if (state.paused_until && state.paused_until > Date.now()) lines.push('⏸ Пауза после просадки');
@@ -295,6 +410,57 @@ function statusText(state, cfg) {
 }
 
 // ---------- Работа с биржей (только публичные цены, ключи не нужны) ----------
+
+const SKIP_BASES = new Set(['USDT', 'USDC', 'DAI', 'PYUSD', 'USDG', 'TUSD', 'USDD', 'EURT', 'EURC', 'EUR', 'GBP', 'AUD', 'CAD', 'JPY', 'CHF', 'AED', 'USD']);
+
+// Выбирает самые ликвидные пары к доллару: без стейблкоинов, фиатных пар и «заблокированных» вариантов.
+function selectUniverse(assetPairs, tickers, cfg) {
+  const U = cfg.trading.universe;
+  const rows = [];
+  for (const [key, a] of Object.entries(assetPairs)) {
+    if (a.status && a.status !== 'online') continue;
+    if (!/^Z?USD$/.test(a.quote || '')) continue;
+    const alt = a.altname;
+    if (!alt || !alt.endsWith('USD')) continue;
+    const base = alt.slice(0, -3);
+    if (SKIP_BASES.has(base) || base.includes('.')) continue;
+    const t = tickers[key] || tickers[alt];
+    if (!t || !t.v || !t.c) continue;
+    const vol = Number(t.v[1]) * Number(t.c[0]);
+    if (!(vol >= U.min_volume_usd)) continue;
+    rows.push({ pair: alt, vol });
+  }
+  rows.sort((x, y) => y.vol - x.vol);
+  const chosen = rows.slice(0, U.top_n).map((r) => r.pair);
+  for (const p of U.always_include || []) if (!chosen.includes(p)) chosen.push(p);
+  return chosen;
+}
+
+async function krakenGet(pathAndQuery) {
+  const res = await fetch('https://api.kraken.com/0/public/' + pathAndQuery, { signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const j = await res.json();
+  if (j.error && j.error.length) throw new Error(j.error.join(', '));
+  return j.result;
+}
+
+// Список пар обновляем раз в сутки. Если биржа не ответила, берём прошлый список или список из config.json.
+async function getPairs(cfg, state, now) {
+  const U = cfg.trading.universe;
+  if (!U || U.mode !== 'auto') return cfg.trading.pairs;
+  if (state.universe && now - state.universe.t < (U.refresh_hours || 24) * 3600 * 1000) return state.universe.pairs;
+  try {
+    const [assetPairs, tickers] = await Promise.all([krakenGet('AssetPairs'), krakenGet('Ticker')]);
+    const pairs = selectUniverse(assetPairs, tickers, cfg);
+    if (pairs.length < 3) throw new Error('слишком короткий список пар');
+    state.universe = { t: now, pairs };
+    console.log('Выбраны пары: ' + pairs.join(', '));
+    return pairs;
+  } catch (e) {
+    console.error('Не удалось обновить список пар: ' + e.message);
+    return (state.universe && state.universe.pairs) || cfg.trading.pairs;
+  }
+}
 
 async function fetchCandles(cfg, pair) {
   const url = `https://api.kraken.com/0/public/OHLC?pair=${pair}&interval=${cfg.trading.timeframe_minutes}`;
@@ -310,13 +476,16 @@ async function liveCycle(cfg, state) {
   const now = Date.now();
   const data = {};
   const failed = [];
-  await Promise.all(cfg.trading.pairs.map(async (p) => {
+  const pairList = await getPairs(cfg, state, now);
+  const gap = (cfg.trading.universe && cfg.trading.universe.request_gap_ms) || 800;
+  for (const p of pairList) {
     try {
       const c = await fetchCandles(cfg, p);
       if (c.length >= 250) data[p] = { candles: c };
       else failed.push(`${p}: мало свечей`);
     } catch (e) { failed.push(`${p}: ${e.message}`); }
-  }));
+    await sleep(gap); // биржа ограничивает частоту запросов
+  }
   if (!Object.keys(data).length) throw new Error('Не удалось получить цены: ' + failed.join('; '));
   if (failed.length) console.error('Часть пар недоступна: ' + failed.join('; '));
 
@@ -329,7 +498,10 @@ async function liveCycle(cfg, state) {
     try { news = await newsMod.check(cfg, state, now); } catch (e) { console.error('Новости недоступны:', e.message); }
   }
 
-  const events = processCycle(state, cfg, data, news, now);
+  const full = Object.fromEntries(Object.entries(data).map(([p, d]) => [p, d.candles]));
+  const missed = replayMissed(state, cfg, full);
+  if (missed.length) console.log(`Проиграно пропущенных событий: ${missed.length}`);
+  const events = missed.concat(processCycle(state, cfg, data, news, now));
   if (news) for (const n of news.notices) await telegram.send(n);
   for (const e of events) await telegram.send(e.text);
 
@@ -344,8 +516,6 @@ async function liveCycle(cfg, state) {
   }
   saveState(state);
 }
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
   loadEnv();
@@ -385,7 +555,7 @@ async function main() {
   }
 }
 
-module.exports = { processCycle, newState, equity, statusText, benchPct };
+module.exports = { processCycle, replayMissed, selectUniverse, benchPct, newState, equity, statusText, benchPct };
 
 if (require.main === module) {
   main().catch((e) => { console.error('Ошибка запуска:', e.message); process.exit(1); });
