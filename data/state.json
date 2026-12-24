@@ -11,97 +11,123 @@
     "notified": false
   },
   "last_candle": {
-    "XBTUSD": 1798077600,
-    "SOLUSD": 1798077600,
-    "XRPUSD": 1798077600,
-    "ETHUSD": 1798077600,
-    "ADAUSD": 1798077600
+    "XBTUSD": 1798092000,
+    "SOLUSD": 1798092000,
+    "XRPUSD": 1798092000,
+    "ETHUSD": 1798092000,
+    "ADAUSD": 1798077600,
+    "ZECUSD": 1798092000,
+    "HYPEUSD": 1798092000,
+    "TAOUSD": 1798092000,
+    "XDGUSD": 1798092000,
+    "XMRUSD": 1798092000,
+    "NEARUSD": 1798092000,
+    "VVVUSD": 1798092000
   },
   "eval": {
-    "time": "2026-12-24T03:45:03.128Z",
+    "time": "2026-12-24T07:16:31.943Z",
     "table": {
       "rsi_dip": {
         "label": "Откат по RSI",
-        "n": 12,
-        "mean": -1.0535660557894735,
-        "pf": 0.2171554575088577,
-        "t": -2.6749085450398375,
-        "winRate": 25,
-        "valN": 4,
-        "valMean": -0.9959699163622937,
+        "n": 10,
+        "mean": -0.12149007677821011,
+        "pf": 0.8568570964130832,
+        "t": -0.22577392373349425,
+        "winRate": 50,
+        "valN": 3,
+        "valMean": -0.6265724887498769,
         "approved": false,
-        "score": -2.6749085450398375
+        "score": -0.22577392373349425,
+        "liveN": 0,
+        "liveMean": 0,
+        "liveT": 0,
+        "livePf": 0,
+        "approvedBy": null
       },
       "ema_trend": {
         "label": "Следование тренду (EMA)",
-        "n": 6,
-        "mean": -1.406478654336877,
-        "pf": 0.42618008698490495,
-        "t": -0.8923198955078504,
-        "winRate": 33.33333333333333,
-        "valN": 2,
-        "valMean": -3.6881472451958053,
+        "n": 27,
+        "mean": -2.6591033104801163,
+        "pf": 0.22952143271088707,
+        "t": -3.351189943009669,
+        "winRate": 18.51851851851852,
+        "valN": 9,
+        "valMean": -4.122955268531647,
         "approved": false,
-        "score": -0.8923198955078504
+        "score": -3.351189943009669,
+        "liveN": 0,
+        "liveMean": 0,
+        "liveT": 0,
+        "livePf": 0,
+        "approvedBy": null
       },
       "breakout": {
         "label": "Пробой максимума",
-        "n": 50,
-        "mean": -0.6860538708762093,
-        "pf": 0.5176981601566842,
-        "t": -2.052884192505606,
-        "winRate": 30,
-        "valN": 17,
-        "valMean": -0.861359284462764,
+        "n": 129,
+        "mean": -0.788692396698804,
+        "pf": 0.6199452730223406,
+        "t": -2.212064948091866,
+        "winRate": 27.906976744186046,
+        "valN": 43,
+        "valMean": -0.41194439336897487,
         "approved": false,
-        "score": -2.052884192505606
+        "score": -2.212064948091866,
+        "liveN": 0,
+        "liveMean": 0,
+        "liveT": 0,
+        "livePf": 0,
+        "approvedBy": null
       },
       "bollinger_revert": {
         "label": "Возврат к средней (Боллинджер)",
-        "n": 92,
-        "mean": -1.4059219684028625,
-        "pf": 0.32018563792220395,
-        "t": -4.655250240282399,
-        "winRate": 36.95652173913043,
-        "valN": 30,
-        "valMean": -0.2918710836688722,
+        "n": 176,
+        "mean": -1.278261203275996,
+        "pf": 0.4414629613897243,
+        "t": -4.731523831634186,
+        "winRate": 41.47727272727273,
+        "valN": 58,
+        "valMean": -0.29607005822168764,
         "approved": false,
-        "score": -4.655250240282399
+        "score": -4.731523831634186,
+        "liveN": 0,
+        "liveMean": 0,
+        "liveT": 0,
+        "livePf": 0,
+        "approvedBy": null
       },
       "momentum_pullback": {
         "label": "Откат в растущем тренде",
-        "n": 16,
-        "mean": -1.3616727039903114,
-        "pf": 0.3143811003224604,
-        "t": -2.3106266750277964,
-        "winRate": 18.75,
-        "valN": 5,
-        "valMean": 0.0727504369410358,
+        "n": 39,
+        "mean": -1.274813934920734,
+        "pf": 0.5066318316921942,
+        "t": -1.8336039179394925,
+        "winRate": 25.64102564102564,
+        "valN": 13,
+        "valMean": 0.5641441263835307,
         "approved": false,
-        "score": -2.3106266750277964
+        "score": -1.8336039179394925,
+        "liveN": 0,
+        "liveMean": 0,
+        "liveT": 0,
+        "livePf": 0,
+        "approvedBy": null
       }
     }
   },
   "suspended": {},
   "live_reset": {},
-  "blocks": {
-    "XBTUSD": 1798091587000,
-    "ETHUSD": 1798091587000,
-    "SOLUSD": 1798091587000,
-    "XRPUSD": 1798091587000,
-    "ADAUSD": 1798091587000
-  },
+  "blocks": {},
   "news_seen": [
     "https://decrypt.co/385599/doj-seizes-48-domains-behind-po-wealth-sharing-crypto-ponzi-scheme",
     "https://cointelegraph.com/news/crypto-exchange-paribu-halts-withdrawals-after-hot-wallet-incident?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
     "https://cointelegraph.com/news/singapore-police-tether-recover-38m-in-stolen-crypto-in-6-hours?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound"
   ],
   "news_score": {
-    "XBTUSD": 2,
-    "ETHUSD": 0,
-    "SOLUSD": -1,
-    "XRPUSD": -1,
-    "ADAUSD": -1
+    "XBTUSD": 3,
+    "ETHUSD": 1,
+    "SOLUSD": 0,
+    "XRPUSD": 0,
+    "ADAUSD": 0
   },
   "fng": 13,
   "peak_equity": 100,
@@ -111,7 +137,14 @@
     "SOLUSD": 57.29,
     "XRPUSD": 0.7462,
     "ETHUSD": 1463.78,
-    "ADAUSD": 0.124382
+    "ADAUSD": 0.124382,
+    "ZECUSD": 703.85,
+    "HYPEUSD": 68.18,
+    "TAOUSD": 170.2966,
+    "XDGUSD": 0.049872,
+    "XMRUSD": 371.88,
+    "NEARUSD": 2.1936,
+    "VVVUSD": 32.479
   },
   "stats": {
     "news_rejects": 0,
@@ -120,11 +153,62 @@
   "last_learning_ms": 1797928764430,
   "last_heartbeat_ms": 1798029958807,
   "last_prices": {
-    "SOLUSD": 58.89,
-    "ETHUSD": 1524.76,
-    "XRPUSD": 0.77656,
-    "XBTUSD": 47000.1,
-    "ADAUSD": 0.127377
+    "XBTUSD": 47716,
+    "ETHUSD": 1544.7,
+    "ZECUSD": 725.91,
+    "SOLUSD": 59.65,
+    "XRPUSD": 0.78567,
+    "HYPEUSD": 69.21,
+    "TAOUSD": 170.5688,
+    "XDGUSD": 0.0499504,
+    "XMRUSD": 373.09,
+    "NEARUSD": 2.2231,
+    "VVVUSD": 33.072
   },
-  "news_last_ms": 1798083903128
+  "news_last_ms": 1798096591943,
+  "universe": {
+    "t": 1798096591943,
+    "pairs": [
+      "XBTUSD",
+      "ETHUSD",
+      "ZECUSD",
+      "SOLUSD",
+      "XRPUSD",
+      "HYPEUSD",
+      "TAOUSD",
+      "XDGUSD",
+      "XMRUSD",
+      "NEARUSD",
+      "VVVUSD"
+    ]
+  },
+  "shadow": {
+    "pos": {
+      "ema_trend|XMRUSD": {
+        "ep": 372.06593999999996,
+        "sl": 356.31156044746336,
+        "tp": 409.8764509260878,
+        "t": 1798084800000
+      },
+      "breakout|XBTUSD": {
+        "ep": 47711.34375,
+        "sl": 46948.71527887447,
+        "tp": 49617.914927813814,
+        "t": 1798092000000
+      },
+      "breakout|ETHUSD": {
+        "ep": 1543.761495,
+        "sl": 1516.746969344376,
+        "tp": 1611.2978091390594,
+        "t": 1798092000000
+      },
+      "breakout|XRPUSD": {
+        "ep": 0.78493227,
+        "sl": 0.7723220937172313,
+        "tp": 0.8164577107069217,
+        "t": 1798092000000
+      }
+    },
+    "trades": []
+  }
 }
