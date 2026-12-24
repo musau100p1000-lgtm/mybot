@@ -5,98 +5,105 @@
   "positions": {},
   "trades": [],
   "day": {
-    "date": "2026-12-23",
+    "date": "2026-12-24",
     "start_equity": 100,
     "orders": 0,
     "notified": false
   },
   "last_candle": {
-    "XBTUSD": 1798063200,
-    "SOLUSD": 1798063200,
-    "XRPUSD": 1798063200,
-    "ETHUSD": 1798063200,
-    "ADAUSD": 1798063200
+    "XBTUSD": 1798077600,
+    "SOLUSD": 1798077600,
+    "XRPUSD": 1798077600,
+    "ETHUSD": 1798077600,
+    "ADAUSD": 1798077600
   },
   "eval": {
-    "time": "2026-12-23T23:47:58.441Z",
+    "time": "2026-12-24T03:45:03.128Z",
     "table": {
       "rsi_dip": {
         "label": "Откат по RSI",
         "n": 12,
-        "mean": -1.053571511704656,
-        "pf": 0.21715752986191506,
-        "t": -2.6748975391725605,
+        "mean": -1.0535660557894735,
+        "pf": 0.2171554575088577,
+        "t": -2.6749085450398375,
         "winRate": 25,
         "valN": 4,
         "valMean": -0.9959699163622937,
         "approved": false,
-        "score": -2.6748975391725605
+        "score": -2.6749085450398375
       },
       "ema_trend": {
         "label": "Следование тренду (EMA)",
         "n": 6,
-        "mean": -1.406478654336955,
-        "pf": 0.42618008698489146,
-        "t": -0.8923198955078888,
+        "mean": -1.406478654336877,
+        "pf": 0.42618008698490495,
+        "t": -0.8923198955078504,
         "winRate": 33.33333333333333,
         "valN": 2,
         "valMean": -3.6881472451958053,
         "approved": false,
-        "score": -0.8923198955078888
+        "score": -0.8923198955078504
       },
       "breakout": {
         "label": "Пробой максимума",
-        "n": 51,
-        "mean": -0.7290399490318888,
-        "pf": 0.4975618253935259,
-        "t": -2.2067027386578983,
-        "winRate": 29.411764705882355,
+        "n": 50,
+        "mean": -0.6860538708762093,
+        "pf": 0.5176981601566842,
+        "t": -2.052884192505606,
+        "winRate": 30,
         "valN": 17,
         "valMean": -0.861359284462764,
         "approved": false,
-        "score": -2.2067027386578983
+        "score": -2.052884192505606
       },
       "bollinger_revert": {
         "label": "Возврат к средней (Боллинджер)",
-        "n": 93,
-        "mean": -1.3694588891581132,
-        "pf": 0.33144017703807327,
-        "t": -4.543985855250337,
-        "winRate": 37.634408602150536,
-        "valN": 31,
-        "valMean": -0.21178553215353532,
+        "n": 92,
+        "mean": -1.4059219684028625,
+        "pf": 0.32018563792220395,
+        "t": -4.655250240282399,
+        "winRate": 36.95652173913043,
+        "valN": 30,
+        "valMean": -0.2918710836688722,
         "approved": false,
-        "score": -4.543985855250337
+        "score": -4.655250240282399
       },
       "momentum_pullback": {
         "label": "Откат в растущем тренде",
         "n": 16,
-        "mean": -1.3616727187631166,
-        "pf": 0.3143810979840031,
-        "t": -2.31062669422522,
+        "mean": -1.3616727039903114,
+        "pf": 0.3143811003224604,
+        "t": -2.3106266750277964,
         "winRate": 18.75,
         "valN": 5,
         "valMean": 0.0727504369410358,
         "approved": false,
-        "score": -2.31062669422522
+        "score": -2.3106266750277964
       }
     }
   },
   "suspended": {},
   "live_reset": {},
-  "blocks": {},
+  "blocks": {
+    "XBTUSD": 1798091587000,
+    "ETHUSD": 1798091587000,
+    "SOLUSD": 1798091587000,
+    "XRPUSD": 1798091587000,
+    "ADAUSD": 1798091587000
+  },
   "news_seen": [
     "https://decrypt.co/385599/doj-seizes-48-domains-behind-po-wealth-sharing-crypto-ponzi-scheme",
-    "https://cointelegraph.com/news/crypto-exchange-paribu-halts-withdrawals-after-hot-wallet-incident?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound"
+    "https://cointelegraph.com/news/crypto-exchange-paribu-halts-withdrawals-after-hot-wallet-incident?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+    "https://cointelegraph.com/news/singapore-police-tether-recover-38m-in-stolen-crypto-in-6-hours?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound"
   ],
   "news_score": {
-    "XBTUSD": 3,
-    "ETHUSD": 1,
-    "SOLUSD": 0,
-    "XRPUSD": 0,
-    "ADAUSD": 0
+    "XBTUSD": 2,
+    "ETHUSD": 0,
+    "SOLUSD": -1,
+    "XRPUSD": -1,
+    "ADAUSD": -1
   },
-  "fng": 10,
+  "fng": 13,
   "peak_equity": 100,
   "paused_until": null,
   "bench": {
@@ -113,11 +120,11 @@
   "last_learning_ms": 1797928764430,
   "last_heartbeat_ms": 1798029958807,
   "last_prices": {
-    "SOLUSD": 59.1,
-    "XRPUSD": 0.7755,
-    "XBTUSD": 46974,
-    "ADAUSD": 0.127357,
-    "ETHUSD": 1521.49
+    "SOLUSD": 58.89,
+    "ETHUSD": 1524.76,
+    "XRPUSD": 0.77656,
+    "XBTUSD": 47000.1,
+    "ADAUSD": 0.127377
   },
-  "news_last_ms": 1798069678441
+  "news_last_ms": 1798083903128
 }
