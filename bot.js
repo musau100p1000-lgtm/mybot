@@ -8,9 +8,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { STRATEGIES, prepare } = require('./strategies');
+const { STRATEGIES, prepare, regimeOf } = require('./strategies');
+const kbMod = require('./kb');
 const { evaluateAll, stats } = require('./backtest');
-const { sizeOrder, checkOrder } = require('./risk');
+const { sizeOrder, checkOrder, openHeat } = require('./risk');
 const newsMod = require('./news');
 const learning = require('./learning');
 const telegram = require('./telegram');
@@ -108,7 +109,7 @@ function benchPct(state, prices) {
   return rel.length ? (rel.reduce((a, b) => a + b, 0) / rel.length) * 100 : 0;
 }
 
-function openPosition(state, cfg, pair, name, ep, sl, tp, notional, now, ctx) {
+function openPosition(state, cfg, pair, name, ep, sl, tp, notional, now, ctx, heat) {
   const fee = notional * (cfg.trading.fee_pct / 100);
   const qty = (notional - fee) / ep;
   state.cash -= notional;
@@ -116,12 +117,12 @@ function openPosition(state, cfg, pair, name, ep, sl, tp, notional, now, ctx) {
   state.positions[pair] = {
     strategy: name, entry_price: ep, qty, spent: notional, sl, tp,
     entry_time: new Date(now).toISOString(), last_price: ep,
-    news_score: ctx.news_score, fng: ctx.fng,
+    news_score: ctx.news_score, fng: ctx.fng, heat: heat || 0, trust: ctx.trust || null,
   };
   const S = STRATEGIES[name];
   return {
     type: 'open',
-    text: `🟢 ВИРТУАЛЬНАЯ ПОКУПКА ${newsMod.coinName(pair)}\nСтратегия: ${S.label}\nЦена: ${f(ep, 4)}, сумма: ${f(notional)}\nСтоп-лосс: ${f(sl, 4)}, цель: ${f(tp, 4)}`,
+    text: `🟢 ВИРТУАЛЬНАЯ ПОКУПКА ${newsMod.coinName(pair)}\nСтратегия: ${S.label}\nЦена: ${f(ep, 4)}, сумма: ${f(notional)}${ctx.trust ? (ctx.trust === 'confirmed' ? ' (стратегия подтверждена)' : ' (пробная, половина риска)') : ''}\nСтоп-лосс: ${f(sl, 4)}, цель: ${f(tp, 4)}`,
   };
 }
 
@@ -162,6 +163,7 @@ function netPct(cfg, ep, exitPx) {
 // по ней видно, правда ли стратегия работает прямо сейчас, а не только на истории.
 function updateShadow(state, cfg, info, getPrep, names, now, replay, tfMs) {
   const sh = state.shadow;
+  const kb = kbMod.ensure(state);
   const slip = cfg.trading.slippage_pct / 100;
   for (const p of Object.keys(info)) {
     const x = info[p].isNew ? getPrep(p) : null;
@@ -185,7 +187,9 @@ function updateShadow(state, cfg, info, getPrep, names, now, replay, tfMs) {
           else if (x && S.exit(x, x.n - 1)) reason = 'signal_exit';
         }
         if (reason) {
-          sh.trades.push({ s: name, p, r: netPct(cfg, pos.ep, px), k: reason });
+          const r = netPct(cfg, pos.ep, px);
+          sh.trades.push({ s: name, p, r, k: reason, g: pos.regime || 'na' });
+          kbMod.record(kb, name, pos.regime || 'na', p, r); // запись в постоянную память
           delete sh.pos[key];
           pos = null;
         }
@@ -195,7 +199,7 @@ function updateShadow(state, cfg, info, getPrep, names, now, replay, tfMs) {
         if (S.signal(x, i)) {
           const ep = info[p].price * (1 + slip);
           const sl = ep - S.sl_atr * x.atr[i];
-          if (sl > 0) sh.pos[key] = { ep, sl, tp: ep + S.tp_atr * x.atr[i], t: now };
+          if (sl > 0) sh.pos[key] = { ep, sl, tp: ep + S.tp_atr * x.atr[i], t: now, regime: regimeOf(x, i) };
         }
       }
     }
@@ -285,26 +289,33 @@ function processCycle(state, cfg, data, news, now, opts) {
     const prepared = {};
     for (const p of pairs) prepared[p] = getPrep(p);
     const table = evaluateAll(prepared, cfg, names);
-    // Живая (теневая) проверка весомее истории: хорошие живые результаты допускают стратегию,
-    // стабильно плохие отзывают допуск.
+    // Живая (теневая) проверка весомее истории. Берём ВСЮ накопленную память, а не только последние 30 дней:
+    // хорошие живые результаты допускают стратегию, стабильно плохие отзывают допуск.
+    const kb = kbMod.ensure(state);
     const SH = cfg.selection;
     const shN = SH.shadow_min_trades ?? 30;
     const shT = SH.shadow_min_t ?? 1.5;
     for (const name of names) {
       const e = table[name];
-      const sst = stats(state.shadow.trades.filter((t) => t.s === name).map((t) => ({ net_pct: t.r })));
+      const sst = kbMod.aggStats(kb.s[name]);
       e.liveN = sst.n; e.liveMean = sst.mean; e.liveT = sst.t; e.livePf = sst.pf;
       e.approvedBy = e.approved ? 'history' : null;
       if (sst.n >= shN) {
         if (sst.mean < 0) { if (e.approved) e.approvedBy = 'veto'; e.approved = false; }
         else if (!e.approved && sst.mean >= SH.min_expectancy_pct && sst.t >= shT && sst.pf >= SH.min_profit_factor) { e.approved = true; e.approvedBy = 'live'; }
       }
+      // Уровень доверия: «подтверждена» (история и живые данные согласны) торгует полным риском, «пробная» половинным
+      e.trust = e.approved ? (e.liveN >= shN && e.liveMean > 0 ? 'confirmed' : 'probation') : null;
     }
-    const before = state.eval ? names.filter((n) => state.eval.table[n] && state.eval.table[n].approved) : null;
-    state.eval = { time: new Date(now).toISOString(), table };
-    const after = names.filter((n) => table[n].approved);
-    if (before === null || before.join() !== after.join()) {
-      events.push({ type: 'info', text: `📚 Допущены к торговле: ${after.length ? after.map((n) => STRATEGIES[n].label).join(', ') : 'никто (бот остаётся в деньгах)'}` });
+    const sig = (t) => names.filter((n) => t[n].approved).map((n) => n + ':' + t[n].trust).join(',');
+    const before = state.eval ? state.eval.sig : null;
+    const after = sig(table);
+    state.eval = { time: new Date(now).toISOString(), table, sig: after };
+    if (before === null || before !== after) {
+      const lab = names.filter((n) => table[n].approved).map((n) => `${STRATEGIES[n].label} (${table[n].trust === 'confirmed' ? 'подтверждена' : 'пробная'})`);
+      const text = `📚 Допущены к торговле: ${lab.length ? lab.join(', ') : 'никто (бот остаётся в деньгах)'}`;
+      kbMod.note(state.kb, text, now);
+      events.push({ type: 'info', text });
     }
   }
 
@@ -320,16 +331,25 @@ function processCycle(state, cfg, data, news, now, opts) {
     }
   }
 
-  // Поиск входов: только на новой закрытой свече, лучшие стратегии первыми
+  // Режим BTC: если он в нисходящем тренде, весь риск уменьшается (альткоины падают вместе с ним)
+  let btcDown = false;
+  if (info.XBTUSD) { const xb = getPrep('XBTUSD'); btcDown = regimeOf(xb, xb.n - 1) === 'down'; }
+
+  // Поиск входов: только на новой закрытой свече. Среди допущенных стратегий выбираем ту, что лучше
+  // всего показала себя именно в ТЕКУЩЕМ режиме этой монеты (память), а если данных мало, по общему рейтингу.
   const cands = [];
   for (const p of pairs) {
     if (!info[p].isNew || state.positions[p]) continue;
     const x = getPrep(p);
     const i = x.n - 1;
+    const regime = regimeOf(x, i);
     for (const name of names) {
       const e = state.eval.table[name];
       if (!e.approved || (state.suspended[name] || 0) > now) continue;
-      if (STRATEGIES[name].signal(x, i)) cands.push({ p, name, score: e.score, x, i });
+      if (!STRATEGIES[name].signal(x, i)) continue;
+      const rs = kbMod.aggStats(state.kb.sr[name + '|' + regime]);
+      if (rs.n >= 15 && rs.mean < 0) { state.stats.regime_skips = (state.stats.regime_skips || 0) + 1; continue; } // в этом режиме стратегия не работает
+      cands.push({ p, name, score: rs.n >= 10 ? rs.t : e.score, x, i, trust: e.trust });
     }
   }
   cands.sort((a, b) => b.score - a.score);
@@ -343,8 +363,10 @@ function processCycle(state, cfg, data, news, now, opts) {
     const tp = ep + S.tp_atr * a;
     if (!(sl > 0)) continue;
     const eqNow = equity(state, prices);
-    const notional = sizeOrder(state, cfg, eqNow, ep, sl);
-    const verdict = checkOrder(state, cfg, { pair: c.p, notional }, eqNow, now);
+    const mult = (c.trust === 'confirmed' ? 1 : (R.probation_mult ?? 0.5)) * (btcDown ? (R.downtrend_mult ?? 0.5) : 1);
+    const notional = sizeOrder(state, cfg, eqNow, ep, sl, mult);
+    const heat = ((notional * (ep - sl)) / ep / eqNow) * 100;
+    const verdict = checkOrder(state, cfg, { pair: c.p, notional, heat }, eqNow, now);
     if (!verdict.pass) {
       if (verdict.reasons.includes('тревожная новость')) state.stats.news_rejects += 1;
       else state.stats.risk_rejects += 1;
@@ -352,7 +374,7 @@ function processCycle(state, cfg, data, news, now, opts) {
     }
     done.add(c.p);
     events.push(openPosition(state, cfg, c.p, c.name, ep, sl, tp, notional, now,
-      { news_score: (state.news_score || {})[c.p] ?? 0, fng: state.fng }));
+      { news_score: (state.news_score || {})[c.p] ?? 0, fng: state.fng, trust: c.trust }, heat));
   }
 
   for (const p of pairs) state.last_candle[p] = Math.max(state.last_candle[p] || 0, info[p].candleTime);
@@ -390,7 +412,7 @@ function statusText(state, cfg) {
   const eq = equity(state, prices);
   const start = cfg.trading.start_capital;
   const names = cfg.strategies_enabled || Object.keys(STRATEGIES);
-  const approved = state.eval ? names.filter((n) => state.eval.table[n].approved).map((n) => STRATEGIES[n].label) : [];
+  const approved = state.eval ? names.filter((n) => state.eval.table[n].approved).map((n) => `${STRATEGIES[n].label} (${state.eval.table[n].trust === 'confirmed' ? 'подтверждена' : 'пробная'})`) : [];
   const w = state.trades.filter((t) => t.profit_usd > 0).length;
   const lines = [
     '📊 СТАТУС (виртуальный счёт)',

@@ -34,19 +34,25 @@
     "ema_trend",
     "breakout",
     "bollinger_revert",
-    "momentum_pullback"
+    "momentum_pullback",
+    "turtle55",
+    "connors_rsi2",
+    "squeeze_breakout",
+    "macd_trend",
+    "supertrend",
+    "elder_screens"
   ],
   "selection": {
     "min_trades": 15,
     "min_expectancy_pct": 0.1,
     "min_profit_factor": 1.15,
-    "min_t_stat": 1.0,
+    "min_t_stat": 2.0,
     "validation_share": 0.33,
     "min_validation_trades": 3,
     "live_suspend_after": 8,
     "live_suspend_days": 7,
     "shadow_min_trades": 30,
-    "shadow_min_t": 1.5
+    "shadow_min_t": 2.0
   },
   "risk": {
     "risk_per_trade_pct": 1,
@@ -58,7 +64,10 @@
     "max_daily_loss_pct": 4,
     "max_drawdown_pct": 15,
     "pause_days_after_drawdown": 3,
-    "blocked": []
+    "blocked": [],
+    "max_portfolio_heat_pct": 3,
+    "probation_mult": 0.5,
+    "downtrend_mult": 0.5
   },
   "news": {
     "enabled": true,

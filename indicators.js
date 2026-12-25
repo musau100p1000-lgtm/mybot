@@ -91,8 +91,8 @@ function highestPrev(values, n) {
   const out = new Array(values.length).fill(null);
   for (let i = n; i < values.length; i++) {
     let m = -Infinity;
-    for (let j = i - n; j < i; j++) if (values[j] > m) m = values[j];
-    out[i] = m;
+    for (let j = i - n; j < i; j++) if (values[j] != null && values[j] > m) m = values[j];
+    out[i] = m === -Infinity ? null : m;
   }
   return out;
 }
@@ -102,10 +102,55 @@ function lowestPrev(values, n) {
   const out = new Array(values.length).fill(null);
   for (let i = n; i < values.length; i++) {
     let m = Infinity;
-    for (let j = i - n; j < i; j++) if (values[j] < m) m = values[j];
-    out[i] = m;
+    for (let j = i - n; j < i; j++) if (values[j] != null && values[j] < m) m = values[j];
+    out[i] = m === Infinity ? null : m;
   }
   return out;
 }
 
-module.exports = { ema, sma, stdev, rsi, atr, highestPrev, lowestPrev };
+// MACD: разница быстрой и медленной EMA, её сигнальная линия и гистограмма.
+function macd(values, fast = 12, slow = 26, sig = 9) {
+  const ef = ema(values, fast);
+  const es = ema(values, slow);
+  const line = values.map((_, i) => (ef[i] == null || es[i] == null ? null : ef[i] - es[i]));
+  const first = line.findIndex((v) => v != null);
+  const signal = new Array(values.length).fill(null);
+  if (first >= 0 && values.length - first >= sig) {
+    const e = ema(line.slice(first), sig);
+    for (let i = 0; i < e.length; i++) signal[first + i] = e[i];
+  }
+  const hist = line.map((v, i) => (v == null || signal[i] == null ? null : v - signal[i]));
+  return { line, signal, hist };
+}
+
+// Supertrend: трендовая линия на основе ATR. dir = 1 (тренд вверх) или -1 (вниз).
+function supertrend(high, low, close, period = 10, mult = 3) {
+  const n = close.length;
+  const a = atr(high, low, close, period);
+  const dir = new Array(n).fill(null);
+  const line = new Array(n).fill(null);
+  let fu = null;
+  let fl = null;
+  let d = 1;
+  for (let i = 0; i < n; i++) {
+    if (a[i] == null) continue;
+    const hl2 = (high[i] + low[i]) / 2;
+    const bu = hl2 + mult * a[i];
+    const bl = hl2 - mult * a[i];
+    if (fu === null) {
+      fu = bu; fl = bl; d = close[i] > hl2 ? 1 : -1;
+    } else {
+      const pfu = fu;
+      const pfl = fl;
+      fu = bu < pfu || close[i - 1] > pfu ? bu : pfu;
+      fl = bl > pfl || close[i - 1] < pfl ? bl : pfl;
+      if (d === -1 && close[i] > fu) d = 1;
+      else if (d === 1 && close[i] < fl) d = -1;
+    }
+    dir[i] = d;
+    line[i] = d === 1 ? fl : fu;
+  }
+  return { dir, line };
+}
+
+module.exports = { ema, sma, stdev, rsi, atr, highestPrev, lowestPrev, macd, supertrend };

@@ -229,6 +229,45 @@ bot.processCycle(sVeto, cfgT, dataLast, null, (T0 + 2499 * 3600) * 1000);
 assert.strictEqual(sVeto.eval.table.breakout.approved, false, 'плохие живые результаты должны отозвать допуск');
 console.log('✔ живая проверка допускает хорошие стратегии и отзывает плохие');
 
+// ---- 5д. Память, режимы, уровни доверия, лимиты риска, Telegram
+const kbm = require('./kb');
+const riskm = require('./risk');
+const tg = require('./telegram');
+const { regimeOf } = require('./strategies');
+const totalKb = Object.values(r1.state.kb.s).reduce((a, g) => a + g.n, 0);
+assert.strictEqual(totalKb, r1.state.shadow.trades.length, 'память должна совпадать с числом теневых сделок');
+const aggT = kbm.aggStats({ n: 4, sum: 4, sq: 5, g: 4, l: 0 });
+assert(Math.abs(aggT.mean - 1) < 1e-9 && aggT.pf === 99);
+assert(Object.keys(r1.state.kb.sr).some((k) => !k.endsWith('|na')), 'память должна различать режимы рынка');
+const upSeries = prepare(Array.from({ length: 400 }, (_, i) => ({ t: i, o: 100 + i, h: 101 + i, l: 99 + i, c: 100 + i, v: 1 })));
+assert.strictEqual(regimeOf(upSeries, 399), 'up');
+const dnSeries = prepare(Array.from({ length: 400 }, (_, i) => ({ t: i, o: 500 - i, h: 501 - i, l: 499 - i, c: 500 - i, v: 1 })));
+assert.strictEqual(regimeOf(dnSeries, 399), 'down');
+console.log('✔ постоянная память (итоги по стратегиям и режимам) и определение режима рынка');
+
+const stR = bot.newState(cfg);
+const base = riskm.sizeOrder(stR, cfg, 100, 100, 90, 1);
+const half = riskm.sizeOrder(stR, cfg, 100, 100, 90, 0.5);
+assert(Math.abs(base - 10) < 1e-9 && Math.abs(half - 5) < 1e-9, 'пробная стратегия торгует половиной риска: ' + base + ' / ' + half);
+stR.positions.XBTUSD = { heat: 2.9 };
+stR.day = { date: 'x', start_equity: 100, orders: 0, notified: false };
+const tiny = riskm.sizeOrder(stR, cfg, 100, 100, 90, 1);
+assert(tiny < cfg.risk.min_order_usd, 'при почти исчерпанном суммарном риске новая позиция должна быть мизерной');
+assert(!riskm.checkOrder(stR, cfg, { pair: 'ETHUSD', notional: 10, heat: 1 }, 100, 0).pass, 'превышение суммарного риска должно отклоняться');
+const stP = bot.newState(cfgT);
+const dP = {};
+for (const p of pairs) dP[p] = { candles: series[p].slice(2500 - 720, 2500) };
+bot.processCycle(stP, cfgT, dP, null, (T0 + 2499 * 3600) * 1000);
+const tr = Object.values(stP.eval.table).filter((e) => e.approved).map((e) => e.trust);
+assert(tr.length > 0 && tr.every((t) => t === 'probation'), 'без живых данных допуск только «пробный»');
+assert.strictEqual(sPromote.eval.table.breakout.trust, 'confirmed', 'история и живые данные согласны: «подтверждена»');
+console.log('✔ уровни доверия (пробная = половина риска) и лимит суммарного риска');
+
+const longText = Array.from({ length: 400 }, (_, i) => 'строка ' + i).join('\n');
+const parts = tg.split(longText, 1000);
+assert(parts.length > 1 && parts.every((x) => x.length <= 1000) && parts.join('\n') === longText);
+console.log('✔ длинные сообщения режутся на части для Telegram');
+
 // ---- 6. Отчёт и статус
 const prices = Object.fromEntries(pairs.map((p) => [p, series[p][2499].c]));
 r1.state.last_prices = prices;
