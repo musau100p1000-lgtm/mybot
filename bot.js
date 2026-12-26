@@ -46,6 +46,7 @@ function loadConfig() {
 function newState(cfg) {
   return {
     version: 2,
+    epoch: cfg.reset_epoch || 1,
     created: new Date().toISOString(),
     cash: cfg.trading.start_capital,
     positions: {},
@@ -74,8 +75,11 @@ function newState(cfg) {
 function loadState(cfg) {
   if (fs.existsSync(STATE_FILE)) {
     const s = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-    if (s.version === 2) return s;
-    fs.renameSync(STATE_FILE, path.join(DATA_DIR, 'state_v1_backup.json')); // старая версия: начинаем с чистого счёта
+    const epoch = cfg.reset_epoch || 1;
+    if (s.version === 2 && (s.epoch || 1) === epoch) return s;
+    // Версия или профиль настроек изменились: старое сохраняем в архив и начинаем с чистого листа
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.renameSync(STATE_FILE, path.join(DATA_DIR, `state_backup_epoch${s.epoch || 1}.json`));
   }
   return newState(cfg);
 }

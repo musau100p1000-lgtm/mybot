@@ -9,8 +9,8 @@
       "ADAUSD"
     ],
     "timeframe_minutes": 60,
-    "start_capital": 100,
-    "fee_pct": 0.26,
+    "start_capital": 10,
+    "fee_pct": 0.1,
     "slippage_pct": 0.05,
     "check_interval_seconds": 60,
     "universe": {
@@ -56,8 +56,8 @@
   },
   "risk": {
     "risk_per_trade_pct": 1,
-    "max_position_pct": 25,
-    "cash_buffer_pct": 10,
+    "max_position_pct": 50,
+    "cash_buffer_pct": 5,
     "max_concurrent": 3,
     "min_order_usd": 5,
     "max_orders_per_day": 6,
@@ -67,7 +67,9 @@
     "blocked": [],
     "max_portfolio_heat_pct": 3,
     "probation_mult": 0.5,
-    "downtrend_mult": 0.5
+    "downtrend_mult": 0.5,
+    "max_risk_per_trade_pct": 3,
+    "min_order_max_share_pct": 60
   },
   "news": {
     "enabled": true,
@@ -84,5 +86,6 @@
   },
   "learning": {
     "report_interval_days": 7
-  }
+  },
+  "reset_epoch": 2
 }

@@ -246,6 +246,7 @@ assert.strictEqual(regimeOf(dnSeries, 399), 'down');
 console.log('✔ постоянная память (итоги по стратегиям и режимам) и определение режима рынка');
 
 const stR = bot.newState(cfg);
+stR.cash = 100;
 const base = riskm.sizeOrder(stR, cfg, 100, 100, 90, 1);
 const half = riskm.sizeOrder(stR, cfg, 100, 100, 90, 0.5);
 assert(Math.abs(base - 10) < 1e-9 && Math.abs(half - 5) < 1e-9, 'пробная стратегия торгует половиной риска: ' + base + ' / ' + half);
@@ -262,6 +263,29 @@ const tr = Object.values(stP.eval.table).filter((e) => e.approved).map((e) => e.
 assert(tr.length > 0 && tr.every((t) => t === 'probation'), 'без живых данных допуск только «пробный»');
 assert.strictEqual(sPromote.eval.table.breakout.trust, 'confirmed', 'история и живые данные согласны: «подтверждена»');
 console.log('✔ уровни доверия (пробная = половина риска) и лимит суммарного риска');
+
+// маленький счёт: подъём до минимального ордера только если риск допустим
+const stT = bot.newState(cfg);
+stT.cash = 10;
+stT.day = { date: 'x', start_equity: 10, orders: 0, notified: false };
+assert(Math.abs(riskm.sizeOrder(stT, cfg, 10, 100, 96, 1) - 5) < 1e-9, 'стоп 4%: подъём до минимального ордера 5, риск 2% счёта');
+assert.strictEqual(riskm.sizeOrder(stT, cfg, 10, 100, 90, 1), 0, 'стоп 10%: минимальный ордер дал бы риск 5% счёта, сделка пропускается');
+console.log('✔ маленький счёт: подъём до минимального ордера Bybit и отказ, если риск слишком велик');
+
+// согласованность: размер от sizeOrder не должен отклоняться по лимитам размера
+for (const eqv of [10, 9.5, 8.5, 25, 100]) {
+  for (const sd of [0.01, 0.02, 0.04]) {
+    const st2 = bot.newState(cfg);
+    st2.cash = eqv;
+    st2.day = { date: 'x', start_equity: eqv, orders: 0, notified: false };
+    const n = riskm.sizeOrder(st2, cfg, eqv, 100, 100 * (1 - sd), 0.5);
+    if (n > 0) {
+      const v = riskm.checkOrder(st2, cfg, { pair: 'XBTUSD', notional: n, heat: ((n * sd) / eqv) * 100 }, eqv, 0);
+      assert(v.pass, `размер ${n} при счёте ${eqv} и стопе ${sd * 100}% отклонён: ${v.reasons.join()}`);
+    }
+  }
+}
+console.log('✔ расчёт размера и проверки риска согласованы между собой');
 
 const longText = Array.from({ length: 400 }, (_, i) => 'строка ' + i).join('\n');
 const parts = tg.split(longText, 1000);
