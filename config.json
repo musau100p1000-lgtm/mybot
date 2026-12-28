@@ -27,7 +27,12 @@
         "ETHUSD"
       ],
       "request_gap_ms": 800
-    }
+    },
+    "timeframes": [
+      60,
+      240,
+      1440
+    ]
   },
   "strategies_enabled": [
     "rsi_dip",
@@ -87,5 +92,15 @@
   "learning": {
     "report_interval_days": 7
   },
-  "reset_epoch": 2
+  "reset_epoch": 2,
+  "selection_by_tf": {
+    "240": {
+      "min_t_stat": 2.6,
+      "shadow_min_t": 2.6
+    },
+    "1440": {
+      "min_t_stat": 3.0,
+      "shadow_min_t": 3.0
+    }
+  }
 }

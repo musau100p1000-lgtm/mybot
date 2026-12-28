@@ -1,4 +1,6 @@
 'use strict';
+const os = require('os');
+process.env.BOT_DATA_DIR = require('fs').mkdtempSync(require('path').join(os.tmpdir(), 'bot-test-'));
 // САМОПРОВЕРКА: node selftest.js
 // Гоняет бота на выдуманных ценах и выдуманных новостях (интернет не нужен) и проверяет,
 // что код не ломается. Прибыль в этом тесте НИЧЕГО не значит.
@@ -137,6 +139,7 @@ console.log('✔ выбор ликвидных пар (без стейблкои
 // ---- 5. Полный цикл бота (смягчённый отбор, чтобы сделки точно происходили)
 const cfgT = JSON.parse(JSON.stringify(cfg));
 cfgT.trading.pairs = pairs;
+delete cfgT.selection_by_tf; // в тестах с мягкими порогами индивидуальные пороги таймфреймов не нужны
 Object.assign(cfgT.selection, { min_trades: 3, min_expectancy_pct: -100, min_profit_factor: 0, min_t_stat: -100, min_validation_trades: 0 });
 cfgT.risk.max_drawdown_pct = 60;
 cfgT.risk.max_daily_loss_pct = 50;
@@ -292,6 +295,143 @@ const parts = tg.split(longText, 1000);
 assert(parts.length > 1 && parts.every((x) => x.length <= 1000) && parts.join('\n') === longText);
 console.log('✔ длинные сообщения режутся на части для Telegram');
 
+// ---- 5е. Таймфреймы 4ч и 1д, сохранение состояния, перерывы
+assert.deepStrictEqual(bot.tfList(cfg), [60, 240, 1440]);
+assert.strictEqual(bot.cfgForTf(cfg, 60).selection.min_t_stat, 2.0);
+assert.strictEqual(bot.cfgForTf(cfg, 240).selection.min_t_stat, 2.6);
+assert.strictEqual(bot.cfgForTf(cfg, 1440).selection.min_t_stat, 3.0);
+assert.strictEqual(bot.cfgForTf(cfg, 1440).selection.shadow_min_t, 3.0);
+
+assert.strictEqual(bot.gapNotice(undefined, 1e9), null);
+assert.strictEqual(bot.gapNotice(1e9, 1e9 + 3600e3 * 5), null);
+assert(bot.gapNotice(1e9, 1e9 + 3600e3 * 30).includes('30 ч'));
+const cfg4 = bot.cfgForTf(cfgT, 240);
+assert.strictEqual(cfg4.trading.timeframe_minutes, 240);
+function runTf(tfMin, bars, sigmaScale) {
+  const cfgX = bot.cfgForTf(cfgT, tfMin);
+  const ser = {};
+  const rndSeed = tfMin;
+  pairs.forEach((p, i) => {
+    const rnd = mulberry32(rndSeed + i);
+    const g = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+    const out = [];
+    let price = 1000 * (i + 1);
+    let drift = 0;
+    for (let k = 0; k < bars; k++) {
+      if (k % 120 === 0) drift = (rnd() - 0.45) * 0.0016 * sigmaScale;
+      const o = price;
+      const c = o * (1 + drift + 0.006 * sigmaScale * g());
+      out.push({ t: T0 + k * tfMin * 60, o, h: Math.max(o, c) * (1 + Math.abs(g()) * 0.002), l: Math.min(o, c) * (1 - Math.abs(g()) * 0.002), c, v: 1 });
+      price = c;
+    }
+    ser[p] = out;
+  });
+  const state = bot.newState(cfgX);
+  const tfMs = tfMin * 60 * 1000;
+  for (let k = 740; k < bars; k++) {
+    const data = {};
+    for (const p of pairs) data[p] = { candles: ser[p].slice(k - 719, k + 1) };
+    const now = (T0 + k * tfMin * 60) * 1000;
+    bot.processCycle(state, cfgX, data, null, now);
+    assert(state.cash >= -1e-9);
+    for (const pos of Object.values(state.positions)) {
+      const S = STRATEGIES[pos.strategy];
+      assert(now - Date.parse(pos.entry_time) <= (S.max_hold + 2) * tfMs, 'позиция держится дольше лимита в свечах');
+    }
+  }
+  return state;
+}
+const s4h = runTf(240, 1500, 2);
+const s1d = runTf(1440, 1500, 5);
+assert(s4h.shadow.trades.length > 0 && s1d.shadow.trades.length > 0, 'в тени должны идти сделки на 4ч и 1д');
+console.log(`✔ таймфреймы 4ч и 1д: в тени ${s4h.shadow.trades.length} и ${s1d.shadow.trades.length} сделок, лимит времени удержания соблюдается`);
+
+// сохранение и загрузка состояния по таймфреймам, архивирование при смене профиля
+const dd = process.env.BOT_DATA_DIR;
+for (const tf of [60, 240, 1440]) bot.saveState(bot.loadState(cfg, tf), cfg);
+for (const name of ['state.json', 'state_240.json', 'state_1440.json']) assert(fs.existsSync(path.join(dd, name)), 'нет файла ' + name);
+const cfgE = JSON.parse(JSON.stringify(cfg));
+cfgE.reset_epoch = (cfg.reset_epoch || 1) + 1;
+const fresh = bot.loadState(cfgE, 240);
+assert.strictEqual(fresh.trades.length, 0);
+assert(fs.readdirSync(dd).some((n) => n.startsWith('state_240_backup_epoch')), 'старое состояние должно уйти в архив');
+console.log('✔ состояние хранится отдельно по таймфреймам, при смене профиля старое уходит в архив');
+
+// ---- 5ж. СКВОЗНОЙ ТЕСТ ЖИВОГО ПУТИ на подставных ответах (биржа, новости, Telegram, сторож)
+async function liveEndToEnd() {
+  const realFetch = global.fetch;
+  const sent = [];
+  const pings = [];
+  let failOhlc = false;
+  const cache = {};
+  const rows = (pair, interval) => {
+    const key = pair + interval;
+    if (!cache[key]) {
+      const sc = Math.sqrt(interval / 60);
+      let h = 0;
+      for (const ch of pair) h = (h * 31 + ch.charCodeAt(0)) % 100000;
+      const rnd = mulberry32(h + interval);
+      const g = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+      const out = [];
+      let price = 100 + (h % 900);
+      for (let k = 0; k < 720; k++) {
+        const o = price;
+        const c = o * (1 + 0.006 * sc * g());
+        out.push([T0 + k * interval * 60, String(o), String(Math.max(o, c) * 1.002), String(Math.min(o, c) * 0.998), String(c), '0', '10', 1]);
+        price = c;
+      }
+      cache[key] = out;
+    }
+    return cache[key];
+  };
+  const J = (obj) => ({ ok: true, status: 200, json: async () => obj, text: async () => JSON.stringify(obj) });
+  const rss = `<rss><channel><item><title>Major crypto exchange hacked, Bitcoin falls</title><link>https://x.test/live</link><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
+  global.fetch = async (url, opts) => {
+    url = String(url);
+    if (url.includes('/public/AssetPairs')) return J({ error: [], result: fakeAssets });
+    if (url.includes('/public/Ticker')) return J({ error: [], result: fakeTickers });
+    if (url.includes('/public/OHLC')) {
+      if (failOhlc) throw new Error('сеть недоступна (тест)');
+      const u = new URL(url);
+      return J({ error: [], result: { [u.searchParams.get('pair')]: rows(u.searchParams.get('pair'), Number(u.searchParams.get('interval'))), last: 0 } });
+    }
+    if (url.includes('api.telegram.org')) { sent.push(JSON.parse(opts.body).text); return J({ ok: true }); }
+    if (url.includes('alternative.me')) return J({ data: [{ value: '42' }] });
+    if (url.includes('hc-ping.com')) { pings.push(url); return J({}); }
+    return { ok: true, status: 200, text: async () => rss };
+  };
+  process.env.TELEGRAM_BOT_TOKEN = 'T';
+  process.env.TELEGRAM_CHAT_ID = '1';
+  process.env.HEALTHCHECK_URL = 'https://hc-ping.com/test';
+  const cfgL = JSON.parse(JSON.stringify(cfg));
+  cfgL.trading.universe.request_gap_ms = 0;
+  cfgL.trading.universe.top_n = 3;
+  const dirBefore = process.env.BOT_DATA_DIR;
+  process.env.BOT_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-live-'));
+  // BOT_DATA_DIR читается при загрузке модуля, поэтому для живого теста берём отдельную копию модуля
+  delete require.cache[require.resolve('./bot')];
+  const botL = require('./bot');
+  try {
+    await botL.liveCycle(cfgL);
+    assert(['[1ч]', '[4ч]', '[1д]'].every((t) => sent.some((m) => m.includes(t))), 'сообщения по всем трём таймфреймам: ' + sent.map((m) => m.slice(0, 30)).join(' | '));
+    assert(sent.some((m) => m.includes('Тревожная новость')), 'тревожная новость из ленты должна дойти до Telegram');
+    assert.strictEqual(pings.length, 1, 'сторож должен получить «я жив»');
+    const n1 = sent.length;
+    await botL.liveCycle(cfgL);
+    assert(!sent.slice(n1).some((m) => m.includes('[4ч]') || m.includes('[1д]')), 'старшие таймфреймы не должны обрабатываться чаще раза в ~50 минут');
+    assert.strictEqual(pings.length, 2);
+    failOhlc = true;
+    let failed = false;
+    try { await botL.liveCycle(cfgL); } catch (e) { failed = true; }
+    assert(failed, 'при недоступной бирже запуск должен завершаться ошибкой');
+    assert(pings[pings.length - 1].endsWith('/fail'), 'сторож должен получить сигнал о сбое');
+  } finally {
+    global.fetch = realFetch;
+    delete process.env.TELEGRAM_BOT_TOKEN; delete process.env.TELEGRAM_CHAT_ID; delete process.env.HEALTHCHECK_URL;
+    process.env.BOT_DATA_DIR = dirBefore;
+  }
+}
+
 // ---- 6. Отчёт и статус
 const prices = Object.fromEntries(pairs.map((p) => [p, series[p][2499].c]));
 r1.state.last_prices = prices;
@@ -300,4 +440,7 @@ assert(rep.includes('НЕДЕЛЬНЫЙ РАЗБОР'));
 assert(bot.statusText(r1.state, cfgT).includes('СТАТУС'));
 console.log('✔ отчёт и статус\n');
 console.log(rep);
-console.log('\nВСЕ ПРОВЕРКИ ПРОЙДЕНЫ ✅');
+liveEndToEnd().then(() => {
+  console.log('✔ сквозной тест живого пути на подставных ответах: биржа, новости, Telegram, сторож, сбой сети');
+  console.log('\nВСЕ ПРОВЕРКИ ПРОЙДЕНЫ ✅');
+}).catch((e) => { console.error(e); process.exit(1); });

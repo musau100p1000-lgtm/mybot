@@ -22,12 +22,12 @@ function bucket(trades, keyFn) {
   return Object.entries(groups).map(([k, list]) => ({ k, ...stats(list) }));
 }
 
-function buildReport(state, cfg, eq, benchPct) {
+function buildReport(state, cfg, eq, benchPct, label = '') {
   const names = cfg.strategies_enabled || Object.keys(STRATEGIES);
   const start = cfg.trading.start_capital;
   const kb = kbMod.ensure(state);
   const table = state.eval ? state.eval.table : {};
-  const lines = ['🧠 НЕДЕЛЬНЫЙ РАЗБОР'];
+  const lines = [`🧠 НЕДЕЛЬНЫЙ РАЗБОР${label ? ' [' + label + ']' : ''}`];
   lines.push(`Счёт: ${f(eq)} (${sign(((eq - start) / start) * 100)}%). Просто держать BTC и ETH: ${sign(benchPct)}%.`);
 
   lines.push('', 'Стратегии: история 30 дней | живая проверка в тени (вся память)');

@@ -17,8 +17,7 @@ const learning = require('./learning');
 const telegram = require('./telegram');
 
 const ROOT = __dirname;
-const DATA_DIR = path.join(ROOT, 'data');
-const STATE_FILE = path.join(DATA_DIR, 'state.json');
+const DATA_DIR = process.env.BOT_DATA_DIR || path.join(ROOT, 'data'); // BOT_DATA_DIR нужен только для тестов
 const DAY_MS = 24 * 60 * 60 * 1000;
 const f = (x, d = 2) => Number(x).toFixed(d);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,6 +45,7 @@ function loadConfig() {
 function newState(cfg) {
   return {
     version: 2,
+    tf: cfg.trading.timeframe_minutes,
     epoch: cfg.reset_epoch || 1,
     created: new Date().toISOString(),
     cash: cfg.trading.start_capital,
@@ -72,23 +72,37 @@ function newState(cfg) {
   };
 }
 
-function loadState(cfg) {
-  if (fs.existsSync(STATE_FILE)) {
-    const s = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+const tfList = (cfg) => (cfg.trading.timeframes && cfg.trading.timeframes.length ? cfg.trading.timeframes : [cfg.trading.timeframe_minutes]);
+const tfLabel = (tf) => (tf === 60 ? '1ч' : tf === 240 ? '4ч' : tf === 1440 ? '1д' : tf + 'м');
+function cfgForTf(cfg, tf) {
+  const c = JSON.parse(JSON.stringify(cfg));
+  c.trading.timeframe_minutes = tf;
+  // На старших таймфреймах окно истории длиннее, а сделки крупнее и «шумнее»: фильтр требует больше доказательств
+  if (c.selection_by_tf && c.selection_by_tf[String(tf)]) Object.assign(c.selection, c.selection_by_tf[String(tf)]);
+  return c;
+}
+// Основной таймфрейм (первый в списке) хранит данные в data/state.json, остальные в data/state_<минуты>.json
+const stateFile = (cfg, tf) => path.join(DATA_DIR, tf === tfList(cfg)[0] ? 'state.json' : `state_${tf}.json`);
+
+function loadState(cfg, tf = cfg.trading.timeframe_minutes) {
+  const file = stateFile(cfg, tf);
+  if (fs.existsSync(file)) {
+    const s = JSON.parse(fs.readFileSync(file, 'utf8'));
     const epoch = cfg.reset_epoch || 1;
-    if (s.version === 2 && (s.epoch || 1) === epoch) return s;
+    if (s.version === 2 && (s.epoch || 1) === epoch) { s.tf = tf; return s; }
     // Версия или профиль настроек изменились: старое сохраняем в архив и начинаем с чистого листа
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.renameSync(STATE_FILE, path.join(DATA_DIR, `state_backup_epoch${s.epoch || 1}.json`));
+    fs.renameSync(file, file.replace(/\.json$/, `_backup_epoch${s.epoch || 1}.json`));
   }
-  return newState(cfg);
+  return newState(cfgForTf(cfg, tf));
 }
 
-function saveState(state) {
+function saveState(state, cfg) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = STATE_FILE + '.tmp';
+  const file = stateFile(cfg, state.tf || cfg.trading.timeframe_minutes);
+  const tmp = file + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
-  fs.renameSync(tmp, STATE_FILE);
+  fs.renameSync(tmp, file);
 }
 
 // ---------- Счёт ----------
@@ -411,7 +425,7 @@ function replayMissed(state, cfg, full) {
   return events;
 }
 
-function statusText(state, cfg) {
+function statusText(state, cfg, label = '') {
   const prices = state.last_prices || {};
   const eq = equity(state, prices);
   const start = cfg.trading.start_capital;
@@ -419,7 +433,7 @@ function statusText(state, cfg) {
   const approved = state.eval ? names.filter((n) => state.eval.table[n].approved).map((n) => `${STRATEGIES[n].label} (${state.eval.table[n].trust === 'confirmed' ? 'подтверждена' : 'пробная'})`) : [];
   const w = state.trades.filter((t) => t.profit_usd > 0).length;
   const lines = [
-    '📊 СТАТУС (виртуальный счёт)',
+    `📊 СТАТУС${label ? ' [' + label + ']' : ''} (виртуальный счёт)`,
     `Капитал: ${f(eq)} (старт ${f(start)}, ${sign(((eq - start) / start) * 100)}%). Для сравнения, простое удержание корзины: ${sign(benchPct(state, prices))}%`,
     `Закрытых сделок: ${state.trades.length}, выигрышных: ${w}`,
     Object.keys(state.positions).length
@@ -498,78 +512,141 @@ async function fetchCandles(cfg, pair) {
   return data.result[key].map((c) => ({ t: c[0], o: +c[1], h: +c[2], l: +c[3], c: +c[4], v: +c[6] }));
 }
 
-async function liveCycle(cfg, state) {
-  const now = Date.now();
+// Сообщение, если между запусками был большой перерыв (GitHub иногда пропускает расписание).
+function gapNotice(lastMs, now, thresholdHours = 12) {
+  if (!lastMs) return null;
+  const h = (now - lastMs) / 3600000;
+  if (h < thresholdHours) return null;
+  return `⏰ Между запусками был перерыв около ${Math.round(h)} ч (расписание GitHub пропустило запуски). Пропущенные свечи проиграны, стопы и цели проверены по минимумам и максимумам.`;
+}
+
+// Необязательный внешний контроль (healthchecks.io): если бот перестанет присылать «я жив», сервис напишет вам сам.
+async function ping(suffix = '') {
+  const url = (process.env.HEALTHCHECK_URL || '').trim();
+  if (!url) return;
+  try { await fetch(url + suffix, { signal: AbortSignal.timeout(10000) }); } catch (e) { console.error('Healthcheck недоступен:', e.message); }
+}
+
+// Один таймфрейм: скачать свечи, проиграть пропущенное, выполнить шаг. Возвращает тексты сообщений.
+async function runTimeframe(cfgTf, state, pairList, news, now) {
+  const tf = cfgTf.trading.timeframe_minutes;
   const data = {};
   const failed = [];
-  const pairList = await getPairs(cfg, state, now);
-  const gap = (cfg.trading.universe && cfg.trading.universe.request_gap_ms) || 800;
+  const gap = (cfgTf.trading.universe && cfgTf.trading.universe.request_gap_ms) ?? 800;
   for (const p of pairList) {
     try {
-      const c = await fetchCandles(cfg, p);
+      const c = await fetchCandles(cfgTf, p);
       if (c.length >= 250) data[p] = { candles: c };
       else failed.push(`${p}: мало свечей`);
     } catch (e) { failed.push(`${p}: ${e.message}`); }
     await sleep(gap); // биржа ограничивает частоту запросов
   }
-  if (!Object.keys(data).length) throw new Error('Не удалось получить цены: ' + failed.join('; '));
-  if (failed.length) console.error('Часть пар недоступна: ' + failed.join('; '));
-
-  // Новости проверяем не чаще раза в N минут (иначе сайты отвечают HTTP 429 «слишком часто»).
-  // Между проверками действуют уже поставленные тормоза: они хранятся в состоянии бота.
-  let news = null;
-  const everyMs = (cfg.news.check_every_minutes || 30) * 60 * 1000;
-  if (cfg.news.enabled && now - (state.news_last_ms || 0) >= everyMs) {
-    state.news_last_ms = now;
-    try { news = await newsMod.check(cfg, state, now); } catch (e) { console.error('Новости недоступны:', e.message); }
-  }
+  if (!Object.keys(data).length) throw new Error(`[${tfLabel(tf)}] не удалось получить цены: ` + failed.join('; '));
+  if (failed.length) console.error(`[${tfLabel(tf)}] часть пар недоступна: ` + failed.join('; '));
 
   const full = Object.fromEntries(Object.entries(data).map(([p, d]) => [p, d.candles]));
-  const missed = replayMissed(state, cfg, full);
-  if (missed.length) console.log(`Проиграно пропущенных событий: ${missed.length}`);
-  const events = missed.concat(processCycle(state, cfg, data, news, now));
-  if (news) for (const n of news.notices) await telegram.send(n);
-  for (const e of events) await telegram.send(e.text);
+  const missed = replayMissed(state, cfgTf, full);
+  if (missed.length) console.log(`[${tfLabel(tf)}] проиграно пропущенных событий: ${missed.length}`);
+  const events = missed.concat(processCycle(state, cfgTf, data, news, now));
+  state.last_run_ms = now;
+  return events.map((e) => `[${tfLabel(tf)}] ${e.text}`);
+}
 
-  if (now - state.last_heartbeat_ms >= DAY_MS) {
-    state.last_heartbeat_ms = now;
-    await telegram.send('💓 Бот работает.\n' + statusText(state, cfg));
+// Полный проход по всем таймфреймам. Возвращает все состояния (для тестов и отчётов).
+async function liveCycle(cfg) {
+  const now = Date.now();
+  const tfs = tfList(cfg);
+  const states = {};
+  for (const tf of tfs) states[tf] = loadState(cfg, tf);
+  const main = states[tfs[0]];
+  const out = [];
+
+  const gapText = gapNotice(main.last_run_ms, now);
+  if (gapText) out.push(gapText);
+
+  // Общие для всех таймфреймов данные: список монет и новости (проверяем не чаще раза в N минут, иначе HTTP 429)
+  const pairList = await getPairs(cfg, main, now);
+  let news = null;
+  const everyMs = (cfg.news.check_every_minutes || 30) * 60 * 1000;
+  if (cfg.news.enabled && now - (main.news_last_ms || 0) >= everyMs) {
+    main.news_last_ms = now;
+    try { news = await newsMod.check(cfg, main, now); } catch (e) { console.error('Новости недоступны:', e.message); }
+    if (news) for (const n of news.notices) out.push(n);
   }
-  if (now - state.last_learning_ms >= cfg.learning.report_interval_days * DAY_MS) {
-    state.last_learning_ms = now;
-    const prices = state.last_prices || {};
-    await telegram.send(learning.buildReport(state, cfg, equity(state, prices), benchPct(state, prices)));
+
+  const errors = [];
+  let mainFailed = false;
+  for (const tf of tfs) {
+    const st = states[tf];
+    // старшие таймфреймы обновляем не чаще раза в ~50 минут: новые свечи появляются редко
+    if (tf !== tfs[0] && now - (st.last_run_ms || 0) < 50 * 60 * 1000) continue;
+    const cfgTf = cfgForTf(cfg, tf);
+    const newsFor = tf === tfs[0] ? news : { blocks: main.blocks, score: main.news_score, fng: main.fng, notices: [] };
+    try {
+      out.push(...(await runTimeframe(cfgTf, st, pairList, newsFor, now)));
+    } catch (e) {
+      console.error(e.message);
+      errors.push(e.message);
+      if (tf === tfs[0]) mainFailed = true;
+    }
+    saveState(st, cfg);
   }
-  saveState(state);
+
+  // Ежедневный статус и недельный разбор: по всем таймфреймам сразу
+  if (now - main.last_heartbeat_ms >= DAY_MS) {
+    main.last_heartbeat_ms = now;
+    out.push('💓 Бот работает.\n\n' + tfs.map((tf) => statusText(states[tf], cfgForTf(cfg, tf), tfLabel(tf))).join('\n\n'));
+  }
+  if (now - main.last_learning_ms >= cfg.learning.report_interval_days * DAY_MS) {
+    main.last_learning_ms = now;
+    for (const tf of tfs) {
+      const st = states[tf];
+      const prices = st.last_prices || {};
+      out.push(learning.buildReport(st, cfgForTf(cfg, tf), equity(st, prices), benchPct(st, prices), tfLabel(tf)));
+    }
+  }
+  for (const tf of tfs) saveState(states[tf], cfg);
+
+  for (const t of out) await telegram.send(t);
+  if (mainFailed) { await ping('/fail'); throw new Error(errors.join(' | ')); } // основной таймфрейм не обработан: запуск считается неудачным
+  await ping();
+  return states;
 }
 
 async function main() {
   loadEnv();
   const cfg = loadConfig();
-  const state = loadState(cfg);
   const args = process.argv.slice(2);
+  const tfs = tfList(cfg);
 
-  if (args.includes('--status')) { console.log(statusText(state, cfg)); return; }
+  if (args.includes('--status')) {
+    for (const tf of tfs) console.log(statusText(loadState(cfg, tf), cfgForTf(cfg, tf), tfLabel(tf)) + '\n');
+    return;
+  }
   if (args.includes('--report')) {
-    const prices = state.last_prices || {};
-    console.log(learning.buildReport(state, cfg, equity(state, prices), benchPct(state, prices)));
+    for (const tf of tfs) {
+      const st = loadState(cfg, tf);
+      const prices = st.last_prices || {};
+      console.log(learning.buildReport(st, cfgForTf(cfg, tf), equity(st, prices), benchPct(st, prices), tfLabel(tf)) + '\n');
+    }
     return;
   }
   if (args.includes('--once')) {
-    await liveCycle(cfg, state);
-    console.log('Проверка выполнена.\n' + statusText(state, cfg));
+    const states = await liveCycle(cfg);
+    console.log('Проверка выполнена.\n');
+    for (const tf of tfs) console.log(statusText(states[tf], cfgForTf(cfg, tf), tfLabel(tf)) + '\n');
     return;
   }
 
   let running = true;
-  const stop = () => { running = false; saveState(state); console.log('Остановлено, состояние сохранено.'); process.exit(0); };
+  const stop = () => { running = false; console.log('Остановлено.'); process.exit(0); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-  await telegram.send(`🚀 Бот v2 запущен (ВИРТУАЛЬНЫЙ режим). Пары: ${cfg.trading.pairs.map(newsMod.coinName).join(', ')}, свечи ${cfg.trading.timeframe_minutes} мин.`);
+  await telegram.send(`🚀 Бот v4 запущен (ВИРТУАЛЬНЫЙ режим). Таймфреймы: ${tfs.map(tfLabel).join(', ')}.`);
   let errors = 0;
   while (running) {
     try {
-      await liveCycle(cfg, state);
+      await liveCycle(cfg);
       if (errors >= 5) await telegram.send('✅ Связь восстановилась.');
       errors = 0;
     } catch (e) {
@@ -581,7 +658,7 @@ async function main() {
   }
 }
 
-module.exports = { processCycle, replayMissed, selectUniverse, benchPct, newState, equity, statusText, benchPct };
+module.exports = { processCycle, replayMissed, selectUniverse, benchPct, newState, equity, statusText, gapNotice, cfgForTf, tfList, tfLabel, stateFile, loadState, saveState, liveCycle };
 
 if (require.main === module) {
   main().catch((e) => { console.error('Ошибка запуска:', e.message); process.exit(1); });
