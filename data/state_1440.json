@@ -231,14 +231,20 @@
   },
   "suspended": {},
   "live_reset": {},
-  "blocks": {},
+  "blocks": {
+    "XBTUSD": 1798484621000,
+    "ETHUSD": 1798484621000,
+    "SOLUSD": 1798484621000,
+    "XRPUSD": 1798484621000,
+    "ADAUSD": 1798484621000
+  },
   "news_seen": [],
   "news_score": {
-    "XBTUSD": 2,
-    "ETHUSD": 1,
-    "SOLUSD": 1,
-    "XRPUSD": 1,
-    "ADAUSD": 1
+    "XBTUSD": 0,
+    "ETHUSD": 0,
+    "SOLUSD": 0,
+    "XRPUSD": 0,
+    "ADAUSD": 0
   },
   "fng": 13,
   "peak_equity": 10,
@@ -283,17 +289,17 @@
     ]
   },
   "last_prices": {
-    "XBTUSD": 48261,
-    "ETHUSD": 1537.25,
-    "XRPUSD": 0.76743,
-    "ZECUSD": 780.62,
-    "SOLUSD": 58.69,
-    "HYPEUSD": 67.97,
-    "XDGUSD": 0.0470273,
-    "TAOUSD": 176.8576,
-    "XMRUSD": 380.05,
-    "LTCUSD": 40.45,
-    "ALGOUSD": 0.10551
+    "XBTUSD": 48562.4,
+    "ETHUSD": 1542.91,
+    "XRPUSD": 0.75951,
+    "ZECUSD": 791.44,
+    "SOLUSD": 59.02,
+    "HYPEUSD": 68.29,
+    "XDGUSD": 0.0471172,
+    "TAOUSD": 174.5582,
+    "XMRUSD": 389.98,
+    "LTCUSD": 39.82,
+    "ALGOUSD": 0.10328
   },
-  "last_run_ms": 1798456276896
+  "last_run_ms": 1798479642079
 }
