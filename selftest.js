@@ -443,6 +443,7 @@ r1.state.last_prices = prices;
 const rep = learning.buildReport(r1.state, cfgT, bot.equity(r1.state, prices), bot.benchPct(r1.state, prices));
 assert(rep.includes('НЕДЕЛЬНЫЙ РАЗБОР'));
 assert(bot.statusText(r1.state, cfgT).includes('СТАТУС'));
+assert(bot.statusText(r1.state, cfgT).includes('Монет под наблюдением: 3 (BTC'), 'статус должен показывать список монет');
 console.log('✔ отчёт и статус\n');
 console.log(rep);
 liveEndToEnd().then(() => {
