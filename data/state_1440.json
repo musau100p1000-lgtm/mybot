@@ -289,17 +289,17 @@
     ]
   },
   "last_prices": {
-    "XBTUSD": 48924.2,
-    "ETHUSD": 1571.56,
-    "XRPUSD": 0.76704,
-    "ZECUSD": 822.36,
-    "SOLUSD": 60.06,
-    "HYPEUSD": 68.98,
-    "XDGUSD": 0.0474509,
-    "TAOUSD": 177.9506,
-    "XMRUSD": 392.07,
-    "LTCUSD": 39.81,
-    "ALGOUSD": 0.1095
+    "XBTUSD": 48594.5,
+    "ETHUSD": 1557.18,
+    "XRPUSD": 0.76021,
+    "ZECUSD": 815.82,
+    "SOLUSD": 59.76,
+    "HYPEUSD": 68.53,
+    "XDGUSD": 0.0469145,
+    "TAOUSD": 177.0078,
+    "XMRUSD": 391.08,
+    "LTCUSD": 39.63,
+    "ALGOUSD": 0.10794
   },
-  "last_run_ms": 1798527304589
+  "last_run_ms": 1798532929426
 }
