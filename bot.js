@@ -570,7 +570,7 @@ async function liveCycle(cfg) {
   const everyMs = (cfg.news.check_every_minutes || 30) * 60 * 1000;
   if (cfg.news.enabled && now - (main.news_last_ms || 0) >= everyMs) {
     main.news_last_ms = now;
-    try { news = await newsMod.check(cfg, main, now); } catch (e) { console.error('Новости недоступны:', e.message); }
+    try { news = await newsMod.check(cfg, main, now, pairList); } catch (e) { console.error('Новости недоступны:', e.message); }
     if (news) for (const n of news.notices) out.push(n);
   }
 

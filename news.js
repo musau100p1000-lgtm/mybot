@@ -77,9 +77,9 @@ function parseFeed(xml) {
 }
 
 // Чистая функция: анализирует новости, ничего не скачивает (поэтому её легко проверить тестом).
-function analyzeItems(items, cfg, now) {
+function analyzeItems(items, cfg, now, pairsOverride) {
   const N = cfg.news;
-  const pairs = cfg.trading.pairs;
+  const pairs = pairsOverride || cfg.trading.pairs;
   const dangerRe = wordRe(N.danger_words && N.danger_words.length ? N.danger_words : DEFAULT_DANGER);
   const posRe = wordRe(POSITIVE);
   const mitRe = wordRe(MITIGATING);
@@ -113,7 +113,7 @@ async function fetchText(url) {
   return res.text();
 }
 
-async function check(cfg, state, now) {
+async function check(cfg, state, now, pairs) {
   const N = cfg.news;
   state.news_seen = state.news_seen || [];
   const items = [];
@@ -135,7 +135,7 @@ async function check(cfg, state, now) {
   }
   if (okFeeds === 0) return { blocks: state.blocks || {}, score: {}, fng, notices: [], ok: false };
 
-  const a = analyzeItems(items, cfg, now);
+  const a = analyzeItems(items, cfg, now, pairs);
   const notices = [];
   for (const d of a.dangerItems) {
     const key = d.link || d.title;

@@ -131,6 +131,9 @@ const itemsM = [
 const anM = news.analyzeItems(itemsM, cfgM, NOW);
 assert(anM.blocks.XDGUSD > NOW && anM.blocks.DOTUSD > NOW, 'новости про DOGE и DOT должны блокировать их пары');
 assert(!anM.blocks.ONEUSD, 'обычное слово «one» не должно считаться монетой');
+const anU = news.analyzeItems(itemsM, cfg, NOW, ['XDGUSD', 'DOTUSD']);
+assert(anU.blocks.XDGUSD > NOW && anU.blocks.DOTUSD > NOW, 'новости должны применяться к реально выбранному списку монет, а не к запасному из config.json');
+assert(!('XBTUSD' in anU.blocks));
 const st0 = bot.newState(cfg);
 st0.bench = { XBTUSD: 100, ETHUSD: 100, SOLUSD: 1 };
 assert(Math.abs(bot.benchPct(st0, { XBTUSD: 110, ETHUSD: 130, SOLUSD: 50 }) - 20) < 1e-9, 'бенчмарк = только BTC и ETH');
@@ -385,7 +388,7 @@ async function liveEndToEnd() {
     return cache[key];
   };
   const J = (obj) => ({ ok: true, status: 200, json: async () => obj, text: async () => JSON.stringify(obj) });
-  const rss = `<rss><channel><item><title>Major crypto exchange hacked, Bitcoin falls</title><link>https://x.test/live</link><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
+  const rss = `<rss><channel><item><title>Major crypto exchange hacked, customer funds stolen</title><link>https://x.test/live</link><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
   global.fetch = async (url, opts) => {
     url = String(url);
     if (url.includes('/public/AssetPairs')) return J({ error: [], result: fakeAssets });
@@ -405,7 +408,7 @@ async function liveEndToEnd() {
   process.env.HEALTHCHECK_URL = 'https://hc-ping.com/test';
   const cfgL = JSON.parse(JSON.stringify(cfg));
   cfgL.trading.universe.request_gap_ms = 0;
-  cfgL.trading.universe.top_n = 3;
+  cfgL.trading.universe.top_n = 4; // в выбор попадёт и DOGE, которого нет в запасном списке config.json
   const dirBefore = process.env.BOT_DATA_DIR;
   process.env.BOT_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-live-'));
   // BOT_DATA_DIR читается при загрузке модуля, поэтому для живого теста берём отдельную копию модуля
@@ -416,6 +419,8 @@ async function liveEndToEnd() {
     assert(['[1ч]', '[4ч]', '[1д]'].every((t) => sent.some((m) => m.includes(t))), 'сообщения по всем трём таймфреймам: ' + sent.map((m) => m.slice(0, 30)).join(' | '));
     assert(sent.some((m) => m.includes('Тревожная новость')), 'тревожная новость из ленты должна дойти до Telegram');
     assert.strictEqual(pings.length, 1, 'сторож должен получить «я жив»');
+    const mainSt = JSON.parse(fs.readFileSync(path.join(process.env.BOT_DATA_DIR, 'state.json'), 'utf8'));
+    assert(mainSt.blocks.XDGUSD > Date.now() - 1000, 'новостной тормоз должен охватывать и монеты вне запасного списка: ' + Object.keys(mainSt.blocks).join());
     const n1 = sent.length;
     await botL.liveCycle(cfgL);
     assert(!sent.slice(n1).some((m) => m.includes('[4ч]') || m.includes('[1д]')), 'старшие таймфреймы не должны обрабатываться чаще раза в ~50 минут');
