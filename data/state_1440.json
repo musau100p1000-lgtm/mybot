@@ -243,7 +243,7 @@
   "blocks": {},
   "news_seen": [],
   "news_score": {
-    "XBTUSD": 1,
+    "XBTUSD": 0,
     "ETHUSD": 0,
     "ZECUSD": 0,
     "SOLUSD": 0,
@@ -396,21 +396,21 @@
     ]
   },
   "last_prices": {
-    "XBTUSD": 49291,
-    "ETHUSD": 1595.52,
-    "ZECUSD": 1015.62,
-    "SOLUSD": 60.05,
-    "XRPUSD": 0.74104,
-    "HYPEUSD": 70.27,
-    "TAOUSD": 153.488,
-    "NEARUSD": 2.5582,
-    "ADAUSD": 0.125285,
-    "LTCUSD": 39.57,
-    "STRKUSD": 0.07829,
-    "XLMUSD": 0.106524,
-    "CCUSD": 0.10452,
-    "ALGOUSD": 0.11058,
-    "LINKUSD": 7.41903
+    "XBTUSD": 49035.2,
+    "ETHUSD": 1616.91,
+    "ZECUSD": 1027.03,
+    "SOLUSD": 60.62,
+    "XRPUSD": 0.74793,
+    "HYPEUSD": 72.22,
+    "TAOUSD": 153.2021,
+    "NEARUSD": 2.6734,
+    "ADAUSD": 0.128873,
+    "LTCUSD": 40.01,
+    "STRKUSD": 0.07947,
+    "XLMUSD": 0.10731,
+    "CCUSD": 0.10177,
+    "ALGOUSD": 0.1124,
+    "LINKUSD": 7.52349
   },
-  "last_run_ms": 1798789262715
+  "last_run_ms": 1798819646281
 }
