@@ -243,23 +243,7 @@
   },
   "suspended": {},
   "live_reset": {},
-  "blocks": {
-    "XBTUSD": 1798890660000,
-    "ETHUSD": 1798890660000,
-    "ZECUSD": 1798890660000,
-    "SOLUSD": 1798890660000,
-    "XRPUSD": 1798890660000,
-    "NEARUSD": 1798890660000,
-    "HYPEUSD": 1798890660000,
-    "TAOUSD": 1798890660000,
-    "FARTCOINUSD": 1798890660000,
-    "ADAUSD": 1798890660000,
-    "VVVUSD": 1798890660000,
-    "LINKUSD": 1798890660000,
-    "QNTUSD": 1798890660000,
-    "SOFIDUSD": 1798890660000,
-    "SUIUSD": 1798890660000
-  },
+  "blocks": {},
   "news_seen": [],
   "news_score": {
     "XBTUSD": -1,
@@ -418,20 +402,20 @@
     ]
   },
   "last_prices": {
-    "XBTUSD": 47020.1,
-    "ETHUSD": 1524.76,
-    "ZECUSD": 903.64,
-    "SOLUSD": 57.53,
-    "XRPUSD": 0.71818,
-    "NEARUSD": 2.4395,
-    "HYPEUSD": 67.49,
-    "TAOUSD": 144.8234,
-    "FARTCOINUSD": 0.06519,
-    "ADAUSD": 0.118051,
-    "VVVUSD": 34.755,
-    "LINKUSD": 7.08578,
-    "QNTUSD": 114.25,
-    "SUIUSD": 0.521
+    "XBTUSD": 46701.4,
+    "ETHUSD": 1489.44,
+    "ZECUSD": 901.77,
+    "SOLUSD": 56.67,
+    "XRPUSD": 0.70902,
+    "NEARUSD": 2.4913,
+    "HYPEUSD": 68.77,
+    "TAOUSD": 141.1162,
+    "FARTCOINUSD": 0.06196,
+    "ADAUSD": 0.11729,
+    "VVVUSD": 35.312,
+    "LINKUSD": 6.95057,
+    "QNTUSD": 115.5,
+    "SUIUSD": 0.5108
   },
-  "last_run_ms": 1798882852763
+  "last_run_ms": 1798907894847
 }
